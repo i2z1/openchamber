@@ -62,7 +62,7 @@ beforeEach(async () => {
         value: {
             getUserMedia: () => new Promise((resolve, reject) => {
                 prompts.push({
-                    grant: () => resolve({ getTracks: () => [{ stop: () => stoppedTracks.push('track') }] }),
+                    grant: () => { const tracks = () => [{ stop: () => stoppedTracks.push('track'), addEventListener: () => {} }]; return resolve({ getTracks: tracks, getAudioTracks: tracks }); },
                     deny: () => reject(new Error('Permission denied')),
                 });
             }),

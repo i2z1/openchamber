@@ -264,7 +264,7 @@ describe('useDictation stream errors', () => {
         Object.defineProperty(globalThis.navigator, 'mediaDevices', {
             configurable: true,
             value: {
-                getUserMedia: async () => ({ getTracks: () => [{ stop: () => { stoppedTracks += 1; } }] }),
+                getUserMedia: async () => { const tracks = () => [{ stop: () => { stoppedTracks += 1; }, addEventListener: () => {} }]; return { getTracks: tracks, getAudioTracks: tracks }; },
             },
         });
 
