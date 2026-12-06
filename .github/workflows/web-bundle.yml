@@ -1,0 +1,101 @@
+name: Web bundle (fork build)
+
+# Fork-only: build the `@openchamber/web` npm tarball from this branch and put
+# it on this fork's rolling `fork-builds` pre-release (and on the run's
+# artifacts), so a server can install it with `npm install -g <tarball-url>`.
+# Same steps as the upstream Canary npm publish (bun install, web build,
+# `bun pm pack` with `workspace:*` rewritten, packed-install check), minus the
+# npm publish, which needs secrets a fork does not have. The version orders
+# above the latest upstream release (patch + 1 with a `fork` prerelease tag),
+# the way Canary orders above Stable, so update checks treat this build as
+# newer than the release it is based on.
+
+on:
+  push:
+    branches:
+      - feat/walkthrough-russian
+  workflow_dispatch:
+
+concurrency:
+  group: web-bundle-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The walkthrough picker offers exactly the locales the interface ships,
+      # and the server turns each into the prompt's prose language: the two
+      # lists must agree, or a language is offered that quietly comes back in
+      # English. This is the invariant `ru` was added to on both sides.
+      - name: Walkthrough language parity
+        working-directory: packages/web
+        run: bun x vitest run server/lib/walkthrough/languages.test.js
+
+      - name: Set the fork version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          NEXT=$(node -p "const [a, b, c] = require('./packages/web/package.json').version.split('.').map(Number); [a, b, c + 1].join('.')")
+          VERSION="${NEXT}-fork.$(date -u +%Y%m%d).${RUN_NUMBER}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          (cd packages/web && npm pkg set version="$VERSION")
+
+      - name: Build the web package
+        working-directory: packages/web
+        run: bun run build
+
+      - name: Verify a packed install
+        working-directory: packages/web
+        run: bun run check:packed-install
+
+      # `bun pm pack` applies the same workspace-dependency rewrite as
+      # `bun publish`, so the tarball depends on the released
+      # `@openchamber/sdk` version, not on `workspace:*`.
+      - name: Pack the tarball
+        working-directory: packages/web
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/bundle"
+          bun pm pack --destination "$GITHUB_WORKSPACE/bundle"
+          mv "$GITHUB_WORKSPACE/bundle/openchamber-web-${VERSION}.tgz" \
+             "$GITHUB_WORKSPACE/bundle/openchamber-web-${VERSION}-${GITHUB_SHA::7}.tgz"
+
+      - name: Upload the tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openchamber-web-bundle
+          path: bundle/openchamber-web-*.tgz
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Publish to the fork-builds pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! gh release view fork-builds >/dev/null 2>&1; then
+            gh release create fork-builds --prerelease --latest=false \
+              --title "Fork builds" \
+              --notes "Rolling pre-release of this fork's @openchamber/web bundle, one tarball per build of a feature branch. Install on a server with: npm install -g <tarball-url>"
+          fi
+          gh release upload fork-builds bundle/openchamber-web-*.tgz --clobber
+          echo "Tarball: $(gh release view fork-builds --json assets --jq '.assets[] | select(.name | startswith("openchamber-web-")) | .browser_download_url' | tail -1)"

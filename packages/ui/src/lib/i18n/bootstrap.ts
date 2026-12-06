@@ -324,6 +324,10 @@ const BOOTSTRAP_MESSAGES: Record<Locale, BootstrapMessages> = {
   tr: TR_MESSAGES,
   ar: AR_MESSAGES,
   he: HE_MESSAGES,
+  // English until the interface itself is translated: the pre-hydration
+  // bootstrap screen falls back to the English copy, same as `formatMessage`
+  // does for any key the ru dictionary does not carry.
+  ru: EN_MESSAGES,
 };
 
 export const readStoredLocaleForBootstrap = (): Locale => {
