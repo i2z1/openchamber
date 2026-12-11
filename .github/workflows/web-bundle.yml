@@ -13,7 +13,7 @@ name: Web bundle (fork build)
 on:
   push:
     branches:
-      - feat/walkthrough-russian
+      - main
   workflow_dispatch:
 
 concurrency:
