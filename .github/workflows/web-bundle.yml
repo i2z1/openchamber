@@ -99,3 +99,68 @@ jobs:
           fi
           gh release upload fork-builds bundle/openchamber-web-*.tgz --clobber
           echo "Tarball: $(gh release view fork-builds --json assets --jq '.assets[] | select(.name | startswith("openchamber-web-")) | .browser_download_url' | tail -1)"
+
+  # The pacman repository for the servers running this fork: build the Arch
+  # package from the npm tarball (makepkg in an Arch container) and
+  # force-push the package plus its repo database to the `pkgrepo` branch.
+  # raw.githubusercontent.com/i2z1/openchamber/pkgrepo/x86_64 is the Server
+  # line in pacman.conf on those servers. Not published to AUR.
+  arch-package:
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/archlinux/archlinux:base-devel
+    steps:
+      - name: Install build tools
+        run: pacman -Syu --noconfirm git nodejs npm sudo
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the web bundle
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: openchamber-web-bundle
+          path: bundle
+
+      - name: Build the package and the repository
+        run: |
+          set -euo pipefail
+          TARBALL=$(find bundle -name 'openchamber-web-*.tgz' | head -1)
+          test -n "$TARBALL"
+          NPMVER=$(basename "$TARBALL" .tgz)
+          NPMVER=${NPMVER#openchamber-web-}
+          NPMVER=${NPMVER%-*}
+          PKGVER=${NPMVER//-/_}
+          SHA=$(sha256sum "$TARBALL" | cut -d' ' -f1)
+          URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/fork-builds/$(basename "$TARBALL")"
+          WORK=$(mktemp -d)
+          sed -e "s|__PKGVER__|$PKGVER|" \
+              -e "s|__SOURCE_URL__|$URL|" \
+              -e "s|__SHA256__|$SHA|" \
+              arch/PKGBUILD > "$WORK/PKGBUILD"
+          cp "$TARBALL" "$WORK/openchamber-fork.tar.gz"
+          useradd -m builder
+          chown -R builder:builder "$WORK"
+          sudo -u builder bash -c "cd '$WORK' && makepkg -f --noconfirm && makepkg --printsrcinfo > .SRCINFO"
+          mkdir -p repo/x86_64
+          cp "$WORK"/*.pkg.tar.zst repo/x86_64/
+          repo-add repo/x86_64/openchamber-fork.db.tar.gz repo/x86_64/*.pkg.tar.zst
+          # pacman fetches `<repo>.db`; a real copy survives any static hosting.
+          cp repo/x86_64/openchamber-fork.db.tar.gz repo/x86_64/openchamber-fork.db
+          cp "$WORK/PKGBUILD" "$WORK/.SRCINFO" repo/
+          echo "PKGVER=$PKGVER" >> "$GITHUB_ENV"
+
+      - name: Push to the pkgrepo branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd repo
+          git init -q -b pkgrepo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git add -A
+          git commit -qm "openchamber-fork ${PKGVER:-?}"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" pkgrepo
+          echo "pacman Server line: https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/pkgrepo/x86_64"
