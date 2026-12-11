@@ -12,6 +12,7 @@ pkgver=__PKGVER__
 pkgrel=1
 pkgdesc="OpenChamber web interface for the OpenCode AI coding agent (i2z1 fork build)"
 arch=('x86_64')
+options=('!debug')
 url="https://github.com/i2z1/openchamber"
 license=('MIT')
 depends=('nodejs' 'bash')

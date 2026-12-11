@@ -145,8 +145,12 @@ jobs:
           mkdir -p repo/x86_64
           cp "$WORK"/*.pkg.tar.zst repo/x86_64/
           repo-add repo/x86_64/openchamber-fork.db.tar.gz repo/x86_64/*.pkg.tar.zst
-          # repo-add already links `openchamber-fork.db` to the archive.
-          test -e repo/x86_64/openchamber-fork.db
+          # repo-add leaves symlinks (.db -> .db.tar.gz), and raw.githubusercontent
+          # serves a symlink as its target path in plain text, not the content:
+          # replace both with the real files.
+          rm repo/x86_64/openchamber-fork.db repo/x86_64/openchamber-fork.files
+          cp repo/x86_64/openchamber-fork.db.tar.gz repo/x86_64/openchamber-fork.db
+          cp repo/x86_64/openchamber-fork.files.tar.gz repo/x86_64/openchamber-fork.files
           cp "$WORK/PKGBUILD" "$WORK/.SRCINFO" repo/
           echo "PKGVER=$PKGVER" >> "$GITHUB_ENV"
 
