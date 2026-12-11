@@ -145,8 +145,8 @@ jobs:
           mkdir -p repo/x86_64
           cp "$WORK"/*.pkg.tar.zst repo/x86_64/
           repo-add repo/x86_64/openchamber-fork.db.tar.gz repo/x86_64/*.pkg.tar.zst
-          # pacman fetches `<repo>.db`; a real copy survives any static hosting.
-          cp repo/x86_64/openchamber-fork.db.tar.gz repo/x86_64/openchamber-fork.db
+          # repo-add already links `openchamber-fork.db` to the archive.
+          test -e repo/x86_64/openchamber-fork.db
           cp "$WORK/PKGBUILD" "$WORK/.SRCINFO" repo/
           echo "PKGVER=$PKGVER" >> "$GITHUB_ENV"
 
