@@ -1,4 +1,4 @@
-import { LOCALES, getLocaleDirection, type Locale } from '@/lib/i18n';
+import { LOCALES, getLocaleDirection, type Locale } from '@/lib/i18n/runtime';
 
 export const EXTRA_WALKTHROUGH_LANGUAGES = ['ru'] as const;
 
