@@ -15,6 +15,7 @@ let closeResult: Promise<void> = Promise.resolve();
 let processorCount = 0;
 let audioFromProcessor = 1;
 let resolveSecondGraph: (() => void) | null = null;
+let secondGraphRendered: Promise<void> = Promise.resolve();
 
 class FakeAudioContext {
     state = 'suspended';
@@ -80,7 +81,9 @@ beforeEach(async () => {
     audioFromProcessor = 1;
     closeResult = Promise.resolve();
     grantMicrophone = null;
-    resolveSecondGraph = null;
+    secondGraphRendered = new Promise<void>((resolve) => {
+        resolveSecondGraph = resolve;
+    });
     dom = new Window();
     Object.assign(dom, { AudioContext: FakeAudioContext });
     Object.assign(globalThis, { window: dom, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -152,16 +155,11 @@ test('stopping does not wait for the audio context to close', async () => {
 });
 
 test('rebuilds the capture when the first graph stalls without an error', async () => {
-    let secondGraphRendered!: () => void;
-    const secondGraph = new Promise<void>((resolve) => {
-        resolveSecondGraph = resolve;
-    });
-
     const started = audio.start();
     grantMicrophone?.();
     expect(await started).toBe(true);
 
-    await waitAtMost(8000, secondGraph);
+    await waitAtMost(8000, secondGraphRendered);
     expect(events.filter((event) => event === 'context')).toHaveLength(2);
 
     await audio.stop();
