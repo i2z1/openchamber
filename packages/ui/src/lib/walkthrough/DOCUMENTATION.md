@@ -50,4 +50,7 @@ what is on screen → last explicit choice, kept in `localStorage`
 (`openchamber.walkthrough.language.v1`) → browser language → interface locale.
 The last two exist because the choice used to die with the page: every reload
 put a new walkthrough back on the interface locale's language, and a Russian
-browser had to pick Russian again after each reload.
+browser had to pick Russian again after each reload. The picker labels
+interface locales through the catalogs and shows an extra language under its
+endonym in every interface language: a translated label would need an entry in
+every catalog, which is what the extras exist to avoid.

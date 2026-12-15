@@ -27,9 +27,14 @@ export const walkthroughLanguageDirection = (language: WalkthroughLanguage): 'lt
 const LANGUAGES_BY_TAG = new Map<string, WalkthroughLanguage>(
   WALKTHROUGH_LANGUAGES.map((language): [string, WalkthroughLanguage] => [language.toLowerCase(), language])
 );
-const LANGUAGES_BY_BASE = new Map<string, WalkthroughLanguage>(
-  WALKTHROUGH_LANGUAGES.map((language): [string, WalkthroughLanguage] => [language.toLowerCase().split('-')[0], language])
-);
+// First occurrence wins per base: `zh-CN` precedes `zh-TW` in the list, so a
+// bare `zh` or a regional tag the list does not carry resolves to Simplified,
+// the same reading `supportedLocale` gives the interface.
+const LANGUAGES_BY_BASE = new Map<string, WalkthroughLanguage>();
+for (const language of WALKTHROUGH_LANGUAGES) {
+  const base = language.toLowerCase().split('-')[0];
+  if (!LANGUAGES_BY_BASE.has(base)) LANGUAGES_BY_BASE.set(base, language);
+}
 
 export const firstWalkthroughLanguage = (candidates: readonly string[]): WalkthroughLanguage | undefined => {
   for (const candidate of candidates) {

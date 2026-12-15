@@ -33,6 +33,8 @@ describe('walkthrough languages', () => {
     expect(firstWalkthroughLanguage(['de-DE', 'ru'])).toBe('de');
     expect(firstWalkthroughLanguage(['fr'])).toBe('fr');
     expect(firstWalkthroughLanguage(['zh_CN'])).toBe('zh-CN');
+    expect(firstWalkthroughLanguage(['zh'])).toBe('zh-CN');
+    expect(firstWalkthroughLanguage(['zh-SG'])).toBe('zh-CN');
     expect(firstWalkthroughLanguage(['pt'])).toBe('pt-BR');
     expect(firstWalkthroughLanguage(['es-MX', 'ru-RU'])).toBe('es');
     expect(firstWalkthroughLanguage(['xx-XX', 'yy'])).toBeUndefined();

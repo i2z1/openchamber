@@ -37,10 +37,9 @@ export const useWalkthroughReview = ({ directory, target, visible, needsSourceSe
   const composerModelId = useConfigStore((state) => state.currentModelId) || undefined;
 
   const generatedLanguage = entry.result?.language;
-  const fallbackLanguage = useMemo(
-    () => readPersistedWalkthroughLanguage() ?? firstWalkthroughLanguage(globalThis.window?.navigator.languages ?? []) ?? locale,
-    [locale]
-  );
+  const fallbackLanguage = readPersistedWalkthroughLanguage()
+    ?? firstWalkthroughLanguage(globalThis.window?.navigator.languages ?? [])
+    ?? locale;
   const activeLanguage: WalkthroughLanguage = (
     selectedLanguage && isWalkthroughLanguage(selectedLanguage)
       ? selectedLanguage
