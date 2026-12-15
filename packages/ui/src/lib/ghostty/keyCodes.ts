@@ -213,22 +213,6 @@ const shiftedToUnshiftedCharacter = new Map<string, string>([
   ['?', '/'],
 ]);
 
-let keyboardLayoutMapPromise: Promise<GhosttyKeyboardLayoutMap | undefined> | undefined;
-
-export function loadGhosttyKeyboardLayoutMap(): Promise<GhosttyKeyboardLayoutMap | undefined> {
-  if (keyboardLayoutMapPromise) return keyboardLayoutMapPromise;
-  // SAFETY: navigator.keyboard is Chromium-only and absent from lib.dom; the
-  // optional field keeps every other engine on the undefined branch.
-  const keyboard = (
-    globalThis.navigator as Navigator & {
-      readonly keyboard?: { getLayoutMap(): Promise<GhosttyKeyboardLayoutMap> };
-    } | undefined
-  )?.keyboard;
-  const promise = keyboard?.getLayoutMap().catch(() => undefined) ?? Promise.resolve(undefined);
-  keyboardLayoutMapPromise = promise;
-  return promise;
-}
-
 export function ghosttyConsumedMods(
   event: Pick<KeyboardEvent, 'altKey' | 'code' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>,
   layoutMap?: GhosttyKeyboardLayoutMap,
