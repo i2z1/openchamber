@@ -73,7 +73,7 @@ jobs:
           # annotations are readable through the API, and GitHub keeps the
           # first 10 per step. Passing lines are stripped so the failing
           # package's own findings land inside that limit.
-          grep -vE "knip\.json|Remove redundant|Refine|Resolved, downloaded|Saved lockfile|Resolving dependencies|bunx knip|▶ |Configuration hints|Exited with code 0|Finished in|No file over the limit grew|No new findings|^\s*$" "$RUNNER_TEMP/gate.log" | tail -10 | cut -c1-260 | sed 's/^/::error::/' || true
+          grep -E ": error |error TS|[0-9]+:[0-9]+ error |Exited with code [1-9]" "$RUNNER_TEMP/gate.log" | cut -c1-260 | sed 's/^/::error::/' | head -10 || true
           exit "$status"
 
       - name: Dead-code findings
