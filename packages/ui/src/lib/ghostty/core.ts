@@ -3,6 +3,7 @@ import {
   ghosttyConsumedMods,
   ghosttyKeyForCode,
   ghosttyUnshiftedCodepoint,
+  loadGhosttyKeyboardLayoutMap,
 } from './keyCodes';
 import { GhosttyRuntime, loadGhosttyRuntime } from './runtime';
 
@@ -12,22 +13,6 @@ const MAX_SCROLLBACK_ROWS = 10_000;
 type GhosttyKeyInput = Pick<KeyboardEvent,
   'key' | 'code' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'isComposing' | 'repeat' | 'getModifierState'>;
 const SELECTION_FORMAT_OPTIONS_SIZE = 16;
-
-let keyboardLayoutMapPromise: Promise<GhosttyKeyboardLayoutMap | undefined> | undefined;
-
-function loadGhosttyKeyboardLayoutMap(): Promise<GhosttyKeyboardLayoutMap | undefined> {
-  if (keyboardLayoutMapPromise) return keyboardLayoutMapPromise;
-  // SAFETY: navigator.keyboard is Chromium-only and absent from lib.dom; the
-  // optional field keeps every other engine on the undefined branch.
-  const keyboard = (
-    globalThis.navigator as Navigator & {
-      readonly keyboard?: { getLayoutMap(): Promise<GhosttyKeyboardLayoutMap> };
-    } | undefined
-  )?.keyboard;
-  const promise = keyboard?.getLayoutMap().catch(() => undefined) ?? Promise.resolve(undefined);
-  keyboardLayoutMapPromise = promise;
-  return promise;
-}
 
 const RENDER_DATA = {
   cols: 1,

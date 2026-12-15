@@ -85,9 +85,10 @@ artifacts/
 packages/ui/.tsbuild/
 *.tsbuildinfo
 
-# Node crash dumps (knip and friends hitting the heap limit)
-core
-core.*
+# Node crash dumps (knip and friends hitting the heap limit); anchored to the
+# repository root so knip keeps seeing source files such as ghostty/core.ts
+/core
+/core.*
 
 # Local playwright-cli session artifacts
 .playwright-cli/
