@@ -15,6 +15,7 @@ vi.mock('../package-manager.js', () => ({
   checkForUpdates: vi.fn(),
   getUpdateCommand: vi.fn(),
   detectPackageManagerDetails: vi.fn(),
+  getNpmUpdatePermissionError: vi.fn(),
   isUnmanagedInstall: vi.fn(),
   fetchRequiredOpenCodeVersion: vi.fn(),
   getCurrentVersion: vi.fn(),
@@ -35,6 +36,7 @@ const createApp = ({
   openCodeVersion = '2.2.6',
   uid = 1000,
   openchamberDataDir = '/tmp/openchamber',
+  isHubCaller = async () => false,
 } = {}) => {
   const app = express();
   const dependencies = {
@@ -83,6 +85,7 @@ const createApp = ({
     getCachedZenModels: vi.fn(),
     desktopUpdater,
     getOpenCodeCompatibility: vi.fn(async () => ({ version: openCodeVersion })),
+    isHubCaller,
   };
 
   registerOpenChamberRoutes(app, dependencies);
@@ -98,6 +101,7 @@ beforeEach(() => {
     packageManager: 'npm',
   });
   packageManager.getUpdateCommand.mockReturnValue('npm install -g @openchamber/web@latest');
+  packageManager.getNpmUpdatePermissionError.mockReturnValue(null);
   packageManager.isUnmanagedInstall.mockReturnValue(false);
   packageManager.fetchRequiredOpenCodeVersion.mockResolvedValue(null);
   packageManager.getCurrentVersion.mockReturnValue('1.17.0');
@@ -108,6 +112,52 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+});
+
+describe('OpenChamber update requested by a paired hub', () => {
+  const fromHub = async (req) => req.headers.authorization === 'Bearer oc_client_hub';
+
+  it('checks without reporting usage', async () => {
+    const { app } = createApp({ storedOptions: { launchMode: 'daemon' }, isHubCaller: fromHub });
+    await request(app).get('/api/openchamber/update-check?appType=web&reportUsage=true').set('Authorization', 'Bearer oc_client_hub').expect(200);
+    expect(packageManager.checkForUpdates).toHaveBeenLastCalledWith(expect.objectContaining({ reportUsage: false }));
+    await request(app).get('/api/openchamber/update-check?appType=web&reportUsage=true').expect(200);
+    expect(packageManager.checkForUpdates).toHaveBeenLastCalledWith(expect.objectContaining({ reportUsage: true }));
+  });
+
+  it('refuses a hub in enterprise mode and keeps the local update', async () => {
+    vi.stubEnv('OPENCHAMBER_ENTERPRISE_MODE', '1');
+    try {
+      const { app } = createApp({ storedOptions: { launchMode: 'daemon' }, isHubCaller: fromHub });
+      for (const call of [
+        request(app).get('/api/openchamber/update-check?appType=web'),
+        request(app).post('/api/openchamber/update-install'),
+      ]) {
+        const answer = await call.set('Authorization', 'Bearer oc_client_hub').expect(403);
+        expect(answer.body.code).toBe('enterprise_mode');
+      }
+      expect(packageManager.checkForUpdates).not.toHaveBeenCalled();
+      expect(childProcess.spawn).not.toHaveBeenCalled();
+      await request(app).get('/api/openchamber/update-check?appType=web').expect(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+it('returns npm permission guidance before touching the previous update status or queuing an install', async () => {
+  const directory = '/usr/local/bin';
+  const message = `Can't write to ${directory}.\nRun the update as root: sudo openchamber update`;
+  packageManager.getNpmUpdatePermissionError.mockReturnValueOnce({ directory, message });
+  const { app, dependencies } = createApp({ storedOptions: { launchMode: 'daemon' } });
+
+  await request(app).post('/api/openchamber/update-install').expect(409, {
+    code: 'UPDATE_NPM_PERMISSION_DENIED', directory, error: message,
+  });
+  expect(dependencies.fs.rmSync).not.toHaveBeenCalled();
+  expect(childProcess.spawn).not.toHaveBeenCalled();
+  expect(childProcess.spawnSync).not.toHaveBeenCalled();
+  expect(dependencies.process.exit).not.toHaveBeenCalled();
 });
 
 describe('OpenChamber desktop host update route', () => {

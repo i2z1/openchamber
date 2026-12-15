@@ -7,7 +7,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { createSessionKnowledgeRuntime, KNOWLEDGE_ENTRY_KEYS } from '../session-knowledge/runtime.js';
 import { findInstalledGuest } from '../guests/catalog.js';
 import { extensionsPersistPath, writeExtensionPaths } from '../guests/persist.js';
+import { createOpenChamberControlService } from '../openchamber-control/service.js';
 import { withSessionLocation } from './session-location-gate.js';
+import { createRemoteChildren } from '../openchamber-control/remote-children.js';
 
 const createWorktreeMock = vi.fn(async () => ({
   head: 'abc123',
@@ -98,7 +100,10 @@ let createOpenCodeSessionMetadata;
 // headers the routes build.
 const clientOptions = [];
 
+const commandNotFound = (command) => Object.assign(new Error(`Command not found: ${command}`), { _tag: 'CommandNotFoundError', command });
+
 vi.mock('@opencode/client', () => ({
+  isCommandNotFoundError: (value) => typeof value === 'object' && value !== null && value._tag === 'CommandNotFoundError',
   OpenCode: {
     make: (options) => {
       clientOptions.push(options);
@@ -216,7 +221,7 @@ const createApp = (overrides = {}, options = {}) => {
   const archiveStore = overrides.archiveStore ?? createMemoryArchiveStore();
   const sessionMetadataStore = overrides.sessionMetadataStore ?? createMemorySessionMetadataStore();
   const broadcastGlobalUiEvent = overrides.broadcastGlobalUiEvent ?? vi.fn();
-  registerOpenChamberSessionRoutes(app, {
+  const dependencies = {
     archiveStore,
     sessionMetadataStore,
     broadcastGlobalUiEvent,
@@ -229,8 +234,10 @@ const createApp = (overrides = {}, options = {}) => {
     worktreeBootstrapStore,
     hydrateWorktreeCheckout: hydrateWorktreeCheckoutMock,
     ...overrides,
-  });
-  return { app, calls, archiveStore, sessionMetadataStore, broadcastGlobalUiEvent };
+  };
+  const sessionService = createOpenChamberSessionService(dependencies);
+  registerOpenChamberSessionRoutes(app, { ...dependencies, sessionService });
+  return { app, calls, archiveStore, sessionMetadataStore, broadcastGlobalUiEvent, dependencies, sessionService };
 };
 
 describe('openchamber session routes', () => {
@@ -1627,6 +1634,68 @@ describe('openchamber session routes', () => {
     expect(sessionPromptMock).toHaveBeenCalledWith({ sessionID: 'ses_123', text: 'Run this' });
   });
 
+  it.each([
+    ['frees the slot and follower when OpenCode rejects the prompt', false],
+    ['keeps the slot and follower when only the goal intro fails', true],
+  ])('%s', async (_description, promptDispatched) => {
+    const service = createOpenChamberSessionService({
+      archiveStore: createMemoryArchiveStore(),
+      sessionMetadataStore: createMemorySessionMetadataStore(),
+      readSettingsFromDiskMigrated: async () => ({ projects: [{ id: 'proj_1', path: '/repo/app' }] }),
+      sanitizeProjects: (projects) => projects,
+      validateDirectoryPath: async (directory) => ({ ok: true, directory }),
+      buildOpenCodeUrl: (route) => `http://opencode.test${route}`,
+      getOpenCodeAuthHeaders: () => ({}),
+      waitForOpenCodeReady: vi.fn(async () => undefined),
+      createSessionGoal: async () => undefined,
+    });
+    const released = vi.fn();
+    const unregister = vi.fn(async () => undefined);
+    const children = createRemoteChildren({
+      reserveSlot: async () => ({ bind: () => {}, release: released }),
+      register: async () => ({ id: 'dispatch-test' }),
+      unregister,
+    });
+    if (promptDispatched) sessionSyntheticMock.mockImplementation(async ({ metadata }) => {
+      if (!metadata) throw new Error('Goal intro unavailable');
+      return { id: 'msg_synthetic' };
+    });
+    else sessionPromptMock.mockRejectedValue(Object.assign(new Error('Invalid prompt'), { _tag: 'InvalidRequestError' }));
+    const payload = { directory: '/repo/app', prompt: 'Run this', model: 'openai/gpt-5.5', goal: promptDispatched };
+    const answer = await children.run('session.create', {
+      ...payload, requireSlot: true, remoteOwner: { sessionId: 'ses_parent' },
+    }, { hub: 'paired-hub', hubLabel: 'Laptop' }, (options) => service.create(payload, options));
+    expect(answer).toMatchObject({ sessionId: 'ses_123', directory: '/repo/app', promptDispatched });
+    if (!promptDispatched) expect(answer.promptError).toEqual(expect.any(String));
+    expect(released).toHaveBeenCalledTimes(promptDispatched ? 0 : 1);
+    expect(unregister).toHaveBeenCalledTimes(promptDispatched ? 0 : 1);
+  });
+
+  it('tells a one-turn machine agent its own directory before delivering the hub prompt', async () => {
+    const service = createOpenChamberSessionService({
+      archiveStore: createMemoryArchiveStore(),
+      sessionMetadataStore: createMemorySessionMetadataStore(),
+      readSettingsFromDiskMigrated: async () => ({ projects: [{ id: 'proj_1', path: '/repo/app' }] }),
+      sanitizeProjects: (projects) => projects,
+      validateDirectoryPath: async (directory) => ({ ok: true, directory }),
+      buildOpenCodeUrl: (route) => `http://opencode.test${route}`,
+      getOpenCodeAuthHeaders: () => ({}),
+      waitForOpenCodeReady: async () => undefined,
+    });
+    const children = createRemoteChildren({ register: async () => ({ id: 'dispatch-test' }) });
+    const payload = { directory: '/repo/app', prompt: 'Read /data/work/app/README.md', model: 'openai/gpt-5.5' };
+    const answer = await children.run('session.create', {
+      ...payload, remoteOwner: { sessionId: 'ses_parent', ownWork: false },
+    }, { hub: 'paired-hub', hubLabel: 'Laptop' }, (options) => service.create(payload, options));
+
+    expect(answer).toMatchObject({ directory: '/repo/app', promptDispatched: true });
+    expect(sessionSyntheticMock).toHaveBeenCalledWith(expect.objectContaining({
+      sessionID: 'ses_123', text: expect.stringContaining('Your working directory on this computer is "/repo/app"'), resume: false,
+    }));
+    expect(sessionSyntheticMock.mock.invocationCallOrder[0]).toBeLessThan(sessionPromptMock.mock.invocationCallOrder[0]);
+    expect(sessionPromptMock).toHaveBeenCalledWith({ sessionID: 'ses_123', text: payload.prompt });
+  });
+
   it('rejects a successful HTML response instead of reporting the prompt as dispatched', async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (url) => {
@@ -2532,6 +2601,36 @@ describe('openchamber session routes', () => {
       expect(restoredIds()).toEqual([]);
     });
 
+    it.each([
+      { sender: 'ses_root', restores: true, reports: true },
+      { sender: 'ses_root', returnResult: false, restores: true, reports: false },
+      { sender: 'ses_other', restores: false, reports: false },
+    ])('resumes an archived ownWork child only for its owner: %j', async ({ sender, returnResult, restores, reports }) => {
+      const worker = {
+        id: 'ses_worker',
+        metadata: { openchamber: { kind: 'operator-child', parentID: 'ses_root' } },
+        time: { created: 1, archived: 1700 },
+      };
+      useTree([worker, { id: 'ses_worker_sub', parentID: worker.id, time: { created: 1, archived: 1700 } }]);
+      sessionUpdateMock.mockImplementation(async ({ sessionID, archived }) => {
+        if (sessionID === worker.id && archived === false) delete worker.time.archived;
+      });
+      const { app, dependencies, sessionService } = createApp();
+      const control = createOpenChamberControlService({ ...dependencies, sessionService, dispatchResults: { register: async () => ({ id: 'dispatch' }) } });
+      const input = { directory: '/repo/app', prompt: 'Continue', model: 'openai/gpt-5.5' };
+
+      await request(app).post(`/api/openchamber/sessions/${worker.id}/send`)
+        .send({ ...input, promptedBySessionId: 'ses_root' }).expect(200);
+      expect(worker.time.archived).toBe(1700);
+
+      const result = await control.execute('session.send', { ...input, sessionId: worker.id, returnResult }, '/repo/app', { contextSessionId: sender });
+
+      expect(result.promptDispatched).toBe(true);
+      expect(result.resultDelivery?.status).toBe(reports ? 'pending' : undefined);
+      expect(restoredIds()).toEqual(restores ? [worker.id] : []);
+      expect(worker.time.archived === undefined).toBe(restores);
+    });
+
     it('restores nothing when the prompt was not accepted', async () => {
       useTree(archivedTree);
       sessionPromptMock.mockResolvedValue({});
@@ -3000,6 +3099,72 @@ describe('openchamber session routes', () => {
         agent: 'build',
         variant: 'high',
       })
+      .expect(500);
+
+    expect(sessionCommandMock).toHaveBeenCalledTimes(1);
+    expect(sessionPromptMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['create', '', 'ses_123'],
+    ['send', '/ses_source/send', 'ses_source'],
+    ['fork', '/ses_source/fork', 'ses_fork'],
+  ])('dispatches a registered slash command on %s while the cold command catalog is still empty', async (_action, route, targetId) => {
+    commandListMock.mockResolvedValue({ data: [] });
+
+    const { app } = createApp();
+    const response = await request(app)
+      .post(`/api/openchamber/sessions${route}`)
+      .send({ directory: '/repo/app', prompt: '/session-reaper status', model: 'openai/gpt-5.5', agent: 'build' })
+      .expect(200);
+
+    expect(sessionCommandMock).toHaveBeenCalledWith(expect.objectContaining({
+      sessionID: targetId,
+      name: 'session-reaper',
+      text: 'status',
+    }));
+    expect(sessionPromptMock).not.toHaveBeenCalled();
+    expect(response.body).toMatchObject({ promptDispatched: true, dispatchedAsCommand: true });
+  });
+
+  it('dispatches a slash command even when the command catalog read fails', async () => {
+    commandListMock.mockRejectedValue(new Error('catalog unavailable'));
+
+    const { app } = createApp();
+    const response = await request(app)
+      .post('/api/openchamber/sessions/ses_source/send')
+      .send({ directory: '/repo/app', prompt: '/review fix this', model: 'openai/gpt-5.5', agent: 'build' })
+      .expect(200);
+
+    expect(sessionCommandMock).toHaveBeenCalledWith(expect.objectContaining({ name: 'review', text: 'fix this' }));
+    expect(sessionPromptMock).not.toHaveBeenCalled();
+    expect(response.body).toMatchObject({ dispatchedAsCommand: true });
+  });
+
+  it('sends the prompt as plain text when OpenCode has no such command', async () => {
+    sessionCommandMock.mockRejectedValueOnce(commandNotFound('not-a-command'));
+
+    const { app } = createApp();
+    const response = await request(app)
+      .post('/api/openchamber/sessions/ses_source/send')
+      .send({ directory: '/repo/app', prompt: '/not-a-command keep this', model: 'openai/gpt-5.5', agent: 'build' })
+      .expect(200);
+
+    expect(sessionCommandMock).toHaveBeenCalledTimes(1);
+    expect(sessionPromptMock).toHaveBeenCalledWith(expect.objectContaining({
+      sessionID: 'ses_source',
+      text: '/not-a-command keep this',
+    }));
+    expect(response.body).toMatchObject({ promptDispatched: true, dispatchedAsCommand: false });
+  });
+
+  it('never sends the raw prompt when a slash command fails for another reason', async () => {
+    sessionCommandMock.mockRejectedValueOnce(Object.assign(new Error('command failed'), { _tag: 'CommandExecutionError' }));
+
+    const { app } = createApp();
+    await request(app)
+      .post('/api/openchamber/sessions/ses_source/fork')
+      .send({ directory: '/repo/app', prompt: '/review fix this', model: 'openai/gpt-5.5', agent: 'build' })
       .expect(500);
 
     expect(sessionCommandMock).toHaveBeenCalledTimes(1);

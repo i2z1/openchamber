@@ -10,7 +10,6 @@ import { KeepAlive } from '@/components/ui/KeepAlive';
 import { readSessionScrollPosition, rememberSessionScrollPosition } from '@/components/chat/lib/scroll/sessionScrollMemory';
 import type { MessageViewportAnchor } from '@/components/chat/lib/scroll/messageViewportAnchor';
 import { holdLayoutAnimation } from '@/lib/layoutAnimation';
-import { announceOwnTurn, createTurnAnchorMemory, dropTailAnchor } from '@/components/chat/lib/scroll/turnAnchor';
 
 let root: Root;
 let node: HTMLDivElement;
@@ -22,6 +21,7 @@ let listOffsets: number[];
 let loads: number;
 let missing: number;
 let checkLinkedMessage: (() => Promise<'exists' | 'missing'>) | undefined;
+let loadLinkedHistory: NonNullable<Parameters<typeof useChatTimelineScroll>[0]['loadHistoryUntilMessage']>;
 let contentLength: number;
 let lastRowBottom: number | null;
 let working: boolean;
@@ -34,7 +34,10 @@ function Harness() {
         currentSessionId: 'session', currentSessionKey: 'runtime\n/repo\nsession', composerOverlayHeight: 0,
         messageListRef: { current: { alignViewportAnchor: (anchor) => alignAnchor(anchor) } }, sessionIsWorking: working,
         checkLinkedMessage,
-        loadHistoryUntilMessage: async () => { loads += 1; return false; },
+        loadHistoryUntilMessage: (messageId, options) => {
+            loads += 1;
+            return loadLinkedHistory(messageId, options);
+        },
         onLinkedMessageMissing: () => { missing += 1; },
     });
     const { registerList } = scroll;
@@ -70,6 +73,7 @@ const frame = async () => {
 beforeEach(() => {
     dom = new Window({ url: 'https://app.test' });
     frames = new Map(); subscribers = new Set(); writes = 0; listOffsets = []; loads = 0; missing = 0; checkLinkedMessage = undefined; contentLength = 2000; lastRowBottom = null; working = true; alignAnchor = () => 'missing';
+    loadLinkedHistory = async () => false;
     let nextFrame = 0;
     const request = (callback: FrameRequestCallback) => { frames.set(++nextFrame, callback); return nextFrame; };
     const cancel = (id: number) => { frames.delete(id); };
@@ -81,8 +85,6 @@ beforeEach(() => {
         Element: dom.Element,
         CustomEvent: dom.CustomEvent,
         WheelEvent: dom.WheelEvent,
-        // happy-dom supports every property; this is a desktop engine, where
-        // the follow draws its own glide.
         CSS: { escape: dom.CSS.escape.bind(dom.CSS), supports: () => false },
         localStorage: dom.localStorage,
         sessionStorage: dom.sessionStorage,
@@ -113,60 +115,19 @@ afterEach(async () => {
     await dom.happyDOM.close();
 });
 
-test('growth moves nothing, also after the effects reconnect', async () => {
+test('growth while following pins the end in the same call, before and after an effect reconnect', async () => {
     await render('visible'); await frame();
     node.scrollTop = 100;
     act(() => scroll.onTimelineDataChange());
-    const stale = [...frames.values()];
-    await render('hidden');
+    expect(node.scrollTop).toBe(1500);
     expect(frames.size).toBe(0);
+    await render('hidden');
     expect(subscribers.size).toBe(0);
     await render('visible'); await frame();
     expect(subscribers.size).toBe(1);
     node.scrollTop = 100;
-    act(() => { for (const callback of stale) callback(performance.now()); });
-    act(() => { scroll.onTimelineDataChange(); scroll.onTimelineDataChange(); });
-    for (let i = 0; i < 5; i++) await frame();
-    expect(node.scrollTop).toBe(100);
-});
-
-test('an Electron column restores its own spacer after a transcript is rebuilt, including after a background wake', () => {
-    Object.defineProperty(window, '__OPENCHAMBER_ELECTRON__', { configurable: true, value: { runtime: 'electron' } });
-    const memory = createTurnAnchorMemory();
-    const content = (attributes: string, extraRows = '') => `<div><div></div><div ${attributes}><div data-transcript-turn="turn"><div></div></div>${extraRows}</div><div></div></div>`;
-    node.innerHTML = content('data-anchor-turn="turn"');
-    memory.capture('key', node);
-
-    node.innerHTML = content('');
-    createTurnAnchorMemory().restore('key', 'session', node);
-    expect(node.querySelector('[data-turn-spacer]')).toBeNull();
-    memory.restore('key', 'session', node);
-    expect(node.querySelector<HTMLElement>('[data-transcript-turn]')?.style.minHeight).toBe('488px');
-
-    node.innerHTML = content('', '<div data-transcript-turn="wake"><div></div></div>');
-    memory.restore('key', 'session', node);
-    expect(node.querySelector('[data-turn-spacer]')?.getAttribute('data-transcript-turn')).toBe('wake');
-
-    node.innerHTML = content('data-anchor-turn="turn" data-anchor-tailed');
-    const tail = node.querySelector('[data-transcript-turn] > div')!;
-    tail.setAttribute('data-anchor-tail', '');
-    tail.innerHTML = '<div data-list-row="tail"></div>';
-    memory.capture('key', node);
-    node.innerHTML = content('');
-    announceOwnTurn('session', 'failed');
-    memory.restore('key', 'session', node);
-    dropTailAnchor(node, 'session');
-    memory.restore('key', 'session', node);
-    expect(node.querySelector('[data-turn-spacer]')).toBeNull();
-
-    node.innerHTML = content('');
-    memory.capture('following', node, true);
-    memory.capture('reading', node);
-    node.innerHTML = content('', '<div data-transcript-turn="queued"><div data-turn-id><div data-user-message-bubble></div></div></div>');
-    memory.restore('reading', 'session', node);
-    expect(node.querySelector('[data-turn-spacer]')).toBeNull();
-    memory.restore('following', 'session', node);
-    expect(node.querySelector('[data-turn-spacer]')?.getAttribute('data-transcript-turn')).toBe('queued');
+    act(() => scroll.onTimelineDataChange());
+    expect(node.scrollTop).toBe(1500);
 });
 
 for (const leaving of ['first reading position', 'changed reading position', 'end'] as const) {
@@ -279,6 +240,75 @@ test('clears return-to-end reassert timers across a hidden interval', async () =
     expect(writes).toBe(before + 1);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 850)); });
     expect(writes).toBe(before + 4);
+});
+
+test('an explicit scroll to the bottom ends an unfinished message alignment', async () => {
+    await render('visible'); await frame();
+    const alignments: number[] = [];
+    alignAnchor = () => {
+        alignments.push(node.scrollTop);
+        node.scrollTop = 200;
+        return 'aligned';
+    };
+    act(() => requestMessageFocus('session', 'linked-message'));
+    expect(node.scrollTop).toBe(200);
+
+    act(() => scroll.goToBottom('instant', { takeViewport: true }));
+    node.scrollTop = 1500;
+    await frame();
+    expect(alignments).toHaveLength(1);
+});
+
+test('keeping the end pinned during a prepend leaves an older message link in flight', async () => {
+    let finishPrepend!: () => void;
+    const prepended = new Promise<void>((resolve) => { finishPrepend = resolve; });
+    loadLinkedHistory = async (_messageId, { shouldContinue }) => {
+        await prepended;
+        if (!shouldContinue?.()) return false;
+        alignAnchor = () => { node.scrollTop = 200; return 'aligned'; };
+        return true;
+    };
+    await render('visible'); await frame();
+    await act(async () => requestMessageFocus('session', 'old-message'));
+    expect(loads).toBe(1);
+
+    act(() => scroll.goToBottom('instant'));
+    await act(async () => finishPrepend());
+    expect(node.scrollTop).toBe(200);
+});
+
+test('a return-to-end reassert writes nothing once the follow holds the end', async () => {
+    await render('visible'); await frame();
+    const reasserts: Array<() => void> = [];
+    const originalSetTimeout = globalThis.setTimeout;
+    const timeout = spyOn(globalThis, 'setTimeout').mockImplementation(Object.assign((...parameters: Parameters<typeof setTimeout>) => {
+        const [callback, delay, ...args] = parameters;
+        if (delay === 150 || delay === 400 || delay === 800) {
+            reasserts.push(() => callback(...args));
+            return originalSetTimeout(() => {}, 60_000);
+        }
+        return originalSetTimeout(callback, delay, ...args);
+    }, originalSetTimeout));
+    act(() => scroll.goToBottom());
+    timeout.mockRestore();
+    expect(reasserts).toHaveLength(3);
+    node.scrollTop = 100;
+    act(() => scroll.onTimelineDataChange());
+    expect(node.scrollTop).toBe(1500);
+    const before = writes;
+    act(() => { for (const reassert of reasserts) reassert(); });
+    expect(writes).toBe(before);
+});
+
+test('a message link opened while the follow holds the end keeps the reader on the message', async () => {
+    await render('visible'); await frame();
+    node.scrollTop = 100;
+    act(() => scroll.onTimelineDataChange());
+    expect(node.scrollTop).toBe(1500);
+    alignAnchor = () => { node.scrollTop = 200; return 'aligned'; };
+    act(() => requestMessageFocus('session', 'linked-message'));
+    for (let i = 0; i < 60; i++) await frame();
+    expect(node.scrollTop).toBe(200);
 });
 
 test('a quote reveal leaves the hold of a message link alone, and a search step ends it', async () => {
@@ -581,8 +611,8 @@ test('while the turn runs, a reader who scrolls back to the end is followed at o
     expect(scroll.userOwnsScroll).toBe(false);
 });
 
-// The hook installs its landing check from effects that need these observers;
-// the stub hands the content-growth callback back to the test.
+// The hook pins from effects that need these observers; the stub hands the
+// content-growth callback back to the test.
 const stubObservers = () => {
     let grew: (() => void) | null = null;
     class StubObserver {
@@ -595,33 +625,48 @@ const stubObservers = () => {
     return () => grew;
 };
 
-// The stop's glide moves on frame time; a clock that advances one 50 ms step
-// per frame makes each frame move it visibly.
-const steppedClock = () => {
-    let time = performance.now();
-    const spy = spyOn(performance, 'now').mockImplementation(() => time);
-    return {
-        frame: async () => { time += 50; await frame(); },
-        restore: () => spy.mockRestore(),
-    };
-};
-
-// A waiting page revealed after the stop has put the reader on the question.
-// The stop's pending landing used to re-aim at the reply's start on the next
-// growth and pull the question back below the fold.
-test('a waiting page revealed after a stop keeps the question in view as the list grows', async () => {
-    const mutation = stubObservers();
+const tallReply = (top = () => 300) => {
     const reply = document.createElement('div');
     reply.dataset.streamingReply = '';
     node.append(reply);
+    // 1,200 px tall: its start sits 16 px above its top, and it outgrows the
+    // 500 px viewport.
     Object.defineProperty(reply, 'getBoundingClientRect', {
-        value: () => ({ top: 300 - node.scrollTop, bottom: 1500 - node.scrollTop, height: 1200 }),
+        value: () => ({ top: top() - node.scrollTop, bottom: top() + 1200 - node.scrollTop, height: 1200 }),
     });
+    return reply;
+};
+
+test('the follow stops at the start of a reply taller than the screen, and growth does not move the reader', async () => {
+    const mutation = stubObservers();
+    tallReply();
     await render('visible'); await frame();
     node.scrollTop = 0;
     act(() => scroll.onTimelineDataChange());
+    expect(node.scrollTop).toBe(284);
+    expect(scroll.userOwnsScroll).toBe(true);
+
+    act(() => mutation()?.());
     await frame();
-    // The stop released the follow and armed its landing on the reply's start.
+    expect(node.scrollTop).toBe(284);
+});
+
+test('a reply whose start was already above the viewport does not stop the follow', async () => {
+    tallReply();
+    await render('visible'); await frame();
+    node.scrollTop = 600;
+    act(() => scroll.onTimelineDataChange());
+    expect(node.scrollTop).toBe(1500);
+    expect(scroll.userOwnsScroll).toBe(false);
+});
+
+test('a waiting page revealed after a stop keeps the question in view as the list grows', async () => {
+    const mutation = stubObservers();
+    tallReply();
+    await render('visible'); await frame();
+    node.scrollTop = 0;
+    act(() => scroll.onTimelineDataChange());
+    // The stop released the follow at the reply's start.
     expect(scroll.userOwnsScroll).toBe(true);
 
     const { block, targets } = waitingPage();
@@ -634,48 +679,4 @@ test('a waiting page revealed after a stop keeps the question in view as the lis
     act(() => mutation()?.());
     await frame();
     expect(node.scrollTop).toBe(1300);
-});
-
-// A waiting question already in view while the stop's landing is pending
-// needs no scroll, but the reveal still owns the viewport: the old stop must
-// not carry the question out of view as the list grows.
-test('an already visible waiting page during a pending stop stays in view as the list grows', async () => {
-    const mutation = stubObservers();
-    const clock = steppedClock();
-    try {
-        const reply = document.createElement('div');
-        reply.dataset.streamingReply = '';
-        node.append(reply);
-        Object.defineProperty(reply, 'getBoundingClientRect', {
-            value: () => ({ top: 300 - node.scrollTop, bottom: 1500 - node.scrollTop, height: 1200 }),
-        });
-        await render('visible'); await clock.frame();
-        node.scrollTop = 0;
-        act(() => scroll.onTimelineDataChange());
-        await clock.frame();
-        expect(scroll.userOwnsScroll).toBe(true);
-        await clock.frame();
-        const scrollAtReveal = node.scrollTop;
-        expect(scrollAtReveal).toBeLessThan(284);
-
-        const page = { top: scrollAtReveal + 200, bottom: scrollAtReveal + 480 };
-        const block = document.createElement('div');
-        block.dataset.waitingPage = 'page-1';
-        node.append(block);
-        Object.defineProperty(block, 'getBoundingClientRect', {
-            value: () => ({ top: page.top - node.scrollTop, bottom: page.bottom - node.scrollTop }),
-        });
-        const targets: number[] = [];
-        Object.defineProperty(node, 'scrollTo', { value: (options: ScrollToOptions) => { targets.push(options.top ?? Number.NaN); } });
-        act(() => dispatchPageWaiting(block));
-        await clock.frame();
-        expect(targets).toEqual([]);
-
-        act(() => mutation()?.());
-        for (let i = 0; i < 5; i += 1) await clock.frame();
-        expect(node.scrollTop).toBeLessThanOrEqual(page.top - 12);
-        expect(node.scrollTop + 500).toBeGreaterThanOrEqual(page.bottom);
-    } finally {
-        clock.restore();
-    }
 });

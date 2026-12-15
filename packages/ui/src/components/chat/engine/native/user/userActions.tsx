@@ -10,6 +10,8 @@ import { cn } from '@/lib/utils';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useMessageSelectionStore } from '@/stores/useMessageSelectionStore';
 import { useSnippetsStore } from '@/stores/useSnippetsStore';
+import { isUnechoedOptimistic } from '@/sync/optimistic';
+import { runPendingSteerAction, type PendingSteerAction } from '@/sync/pending-steer-actions';
 import { setContextObligatoryMessage } from '@/sync/session-actions';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { formatTimestampForDisplay } from '../../../message/timeFormat';
@@ -20,7 +22,7 @@ import { UserActionOverlay, type UserAction } from './UserActionOverlay';
 import type { UserMessageInput } from './userMessage';
 
 const BUTTON_CLASS = 'h-6 w-6 text-muted-foreground bg-transparent hover:text-foreground hover:!bg-transparent active:!bg-transparent focus-visible:!bg-transparent focus-visible:ring-2 focus-visible:ring-ring';
-const ROW_CLASS = 'flex items-center justify-end gap-1.5 [&_button]:!h-[26px] [&_button]:!w-[26px] [&_svg]:!size-[13px]';
+const ROW_CLASS = 'flex items-center justify-end gap-1.5 [&_button]:!size-[1.625rem] [&_svg]:!size-[0.8125rem]';
 const HOVER_CLASS = 'pointer-events-none opacity-0 transition-opacity duration-150 group-hover/message:pointer-events-auto group-hover/message:opacity-100 group-hover/user-actions:pointer-events-auto group-hover/user-actions:opacity-100 group-hover/user-shell:pointer-events-auto group-hover/user-shell:opacity-100 has-[[data-popup-open]]:pointer-events-auto has-[[data-popup-open]]:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100';
 
 type ActionInput = {
@@ -60,6 +62,7 @@ export function createUserActions(shell: HTMLElement) {
     let copied = false;
     let copyHint = false;
     let pinPending = false;
+    let withdrawPending = false;
     let cancelCopied: (() => void) | undefined;
     let cancelHint: (() => void) | undefined;
     let overlay: OverlayHandle | undefined;
@@ -104,13 +107,28 @@ export function createUserActions(shell: HTMLElement) {
     const guestActions = () => input.message.info.sessionID ? context.user?.guestActions ?? [] : [];
     const canFork = () => !input.historyLocked && context.user?.surface !== 'mini-chat';
     const canPin = () => !input.historyLocked && !isVSCodeRuntime() && Boolean(input.createdAt);
-    const menuAvailable = () => Boolean(input.text || canFork() || guestActions().length);
+    const canWithdraw = () => input.pending && !isUnechoedOptimistic(input.message.info) && context.user?.surface !== 'mini-chat';
+    const menuAvailable = () => Boolean(input.text || canFork() || canWithdraw() || guestActions().length);
 
     const drawOverlay = () => {
         const { t } = context.i18n;
         const { message, text, createdAt, selectionKey } = input;
         const { id, sessionID } = message.info;
         const actions: UserAction[] = [];
+        if (canWithdraw()) {
+            const steerAction = (action: PendingSteerAction) => () => {
+                if (withdrawPending) return;
+                const atStart = generation;
+                withdrawPending = true;
+                void runPendingSteerAction(action, { sessionId: sessionID, messageId: id, composerTarget: context.user?.composerTarget ?? null }, t)
+                    .finally(() => { if (atStart === generation) withdrawPending = false; });
+            };
+            actions.push(
+                { id: 'steer-edit', label: t('chat.pendingSteer.action.edit'), icon: 'edit', disabled: withdrawPending, run: steerAction('edit') },
+                { id: 'steer-queue', label: t('chat.pendingSteer.action.sendAfterReply'), icon: 'time', disabled: withdrawPending, run: steerAction('queue') },
+                { id: 'steer-delete', label: t('chat.pendingSteer.action.delete'), icon: 'delete-bin', disabled: withdrawPending, run: steerAction('delete') },
+            );
+        }
         if (text) {
             if (sheet) actions.push({ id: 'copy', label: t('chat.messageBody.actions.copyMessage'), icon: 'file-copy', run: () => {
                 void copyText().then((ok) => { if (ok) toast.success(t('chat.messageBody.toast.copied')); });
@@ -217,7 +235,7 @@ export function createUserActions(shell: HTMLElement) {
             if (wasSheet !== sheet || value.message.info.id !== prev?.message.info.id
                 || value.message.info.sessionID !== prev?.message.info.sessionID) close(false);
             const surface = next.user?.surface;
-            const hasActions = surface !== 'peek' && (value.text || !value.historyLocked || guestActions().length);
+            const hasActions = surface !== 'peek' && (value.text || !value.historyLocked || canWithdraw() || guestActions().length);
             if (!hasActions) {
                 close(false);
                 block.remove();
@@ -267,7 +285,7 @@ export function createUserActions(shell: HTMLElement) {
             close(false);
             cancelCopied?.();
             cancelHint?.();
-            copied = copyHint = pinPending = false;
+            copied = copyHint = pinPending = withdrawPending = false;
             bind(false);
             block.remove();
         },

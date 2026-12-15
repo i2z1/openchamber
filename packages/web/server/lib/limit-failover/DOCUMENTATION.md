@@ -59,9 +59,11 @@ same token.
    On `none`, or any failure on the way, OpenCode's own decision stands.
 5. While an account is borrowed, the plugin's `http.request` hook for that
    provider puts the borrowed account's secret (a key, or a sign-in's access
-   token) wherever the active account's stands in the request headers. The
-   borrow ends at `resetAt`, or as soon as another account is active; the next
-   request then goes out as OpenCode built it.
+   token) wherever the active account's stands in the request headers, and
+   the borrowed account's workspace in place of the active one's. The
+   borrow ends at `resetAt`, as soon as another account is active, or when the
+   borrowed account runs out too and the server has nothing else to offer; the
+   next request then goes out as OpenCode built it.
 6. The plugin reports the ticket's outcome, and whether it borrowed, to
    `POST .../limit-failover/settle`. An applied move is broadcast as
    `openchamber:limit-failover` with `borrowed`, which picks the toast's
@@ -69,7 +71,8 @@ same token.
    moved to.
 
 Verified end to end on OpenCode 2.4.4 with a fake Console and Go endpoint
-(two sign-ins out of quota and a key): the turn that hit the limit finished on
+(two sign-ins out of quota in one workspace and a key of another, the
+endpoint refusing a credential sent with a foreign workspace id): the turn that hit the limit finished on
 the key while the first sign-in stayed active, the next session went out with
 the key at once, requests returned to the active account after the reset, and
 with every account out the session ended in OpenCode's limit error. The
@@ -113,6 +116,15 @@ account out it switched accounts first.
 - A borrowed account belongs to the account that was active when it was
   borrowed. Once another account is active the borrow is dropped, so the
   user's pick in Settings always wins.
+- A borrowed account that runs out too, with no other account or model left
+  (`none` with `exhausted`, which `decide` answers only for a failure it
+  counted), ends the borrow, and the plugin retries the request once on the
+  active account. A short throttle of the borrowed account is a plain `none`
+  and keeps the borrow. The turn then ends with the active account's own limit error, and
+  later requests go out as the active account. Otherwise the turn would show
+  the borrowed account's error, naming its workspace, and every request would
+  keep going out as that exhausted account until the active one's reset, which
+  a user who just switched to a fresh account reads as stuck on the old one.
 - The plugin reports the account in use when the hook runs: the borrowed one
   while a borrow holds, else the active one. A request that went out before
   the move reports the new account, which the one-retry grace below covers.
@@ -121,6 +133,16 @@ account out it switched accounts first.
   `console-access.ts` reads it). Otherwise nothing is borrowed or announced
   and OpenCode's decision stands: the request goes to the active account's
   Console, and another Console's secret must not.
+- A borrowed account never goes out with the active account's workspace. The
+  Console's config pins the active sign-in's workspace (`metadata.orgID`) in
+  a header on every model request, `x-opencode-org-id`, and the gateway
+  answers 403 "Workspace access denied" to a credential of another workspace
+  sent with it (checked against the real gateway: a key with a sign-in's
+  workspace header is refused, the same key without the header answers). The
+  hook removes any header holding the active account's workspace id, then
+  sets `x-opencode-org-id` to the borrowed account's own when it has one. An
+  account without a workspace, which a key is, sends none. The config's base
+  URL and body carry no workspace (read from a live config on 2.4.4).
 - The secret of a borrowed account is read inside OpenCode at request time
   (`integration.connection.resolve`) and goes only into that request's
   headers. It never reaches the OpenChamber server, a log or the plugin's
@@ -253,7 +275,8 @@ lists the plugin only while `isLimitFailoverConfigured` holds, and both
 settings are in `MANAGED_PLUGIN_SETTINGS_KEYS` (`../settings/settings-runtime.js`),
 so turning one on rewrites the watched config and OpenCode loads the plugin
 without a restart (checked live on 2.0.32). Installs where the user's own
-environment sets `OPENCODE_CONFIG` need a restart, like the agent tools.
+environment sets `OPENCODE_CONFIG` need a restart: their config is fixed until
+OpenCode restarts and cannot list a new plugin.
 
 ### Why a move is for the provider, and not one session
 

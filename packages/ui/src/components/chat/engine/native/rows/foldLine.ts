@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import { dispatchRowExpand } from '../../../lib/scroll/timelineScrollIntent';
 import { TOOL_ROW_DESCRIPTION_CLASS } from '../../../message/parts/toolRow/toolRowStyles';
 import { el, iconElement, syncAttribute, syncClass } from '../dom';
+import { FoldLabelMotion, type FoldLabelDom } from './foldLabelMotion';
 
 export type FoldLineState = { icon: IconName; failed: boolean; open: boolean; controls?: string };
 
@@ -14,6 +15,8 @@ export class FoldLineView {
     readonly button: HTMLButtonElement;
     private readonly iconBox: HTMLSpanElement;
     private state: FoldLineState | null = null;
+    private trailing: HTMLElement | null = null;
+    private motion: FoldLabelMotion | null = null;
 
     constructor(private onToggle: (event: MouseEvent) => void) {
         this.element = el('div', 'chat-message-column');
@@ -33,8 +36,22 @@ export class FoldLineView {
         this.button.append(...nodes);
     }
 
+    setTrailing(node: HTMLElement | null): void {
+        if (node === this.trailing) return;
+        this.trailing?.remove();
+        this.trailing = node;
+        syncClass(this.element, node ? 'chat-message-column flex items-center' : 'chat-message-column');
+        syncClass(this.button, node ? cn(BUTTON_CLASS, 'w-auto max-w-full') : BUTTON_CLASS);
+        if (node) this.element.appendChild(node);
+    }
+
     replaceContent(...nodes: Node[]): void {
         this.button.replaceChildren(this.iconBox, ...nodes);
+    }
+
+    showLabel(label: FoldLabelDom, animate: boolean): void {
+        this.motion ??= new FoldLabelMotion(this.button, this.iconBox);
+        this.motion.show(label, animate);
     }
 
     sync(next: FoldLineState): void {
@@ -58,6 +75,7 @@ export class FoldLineView {
     };
 
     dispose(): void {
+        this.motion?.dispose();
         this.button.removeEventListener('click', this.handleClick);
     }
 }

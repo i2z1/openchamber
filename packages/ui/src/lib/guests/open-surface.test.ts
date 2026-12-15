@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useUIStore } from '@/stores/useUIStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import { contextWindowRuntimeKey } from '@/lib/contextWindow/runtime';
 import { useContextWindowStore } from '@/lib/contextWindow/store';
 import { getRuntimeKey } from '@/lib/runtime-switch';
@@ -43,7 +44,9 @@ describe('openGuestSurface', () => {
   test('selects the requested Project Knowledge tab on an already open panel', () => {
     const previous = useUIStore.getState().projectContextTab;
     const { projects, activeProjectId } = useProjectsStore.getState();
+    const sessionDirectory = useSessionUIStore.getState().currentSessionDirectory;
     useProjectsStore.setState({ projects: [{ id: 'project', path: '/repo' }], activeProjectId: 'project' });
+    useSessionUIStore.setState({ currentSessionDirectory: '/repo' });
     const request = { mode: 'notes', directory: '/repo', supported: true } as const;
     try {
       expect(openGuestSurface({ ...request, options: { tab: 'todos' } })).toEqual({ ok: true });
@@ -55,6 +58,7 @@ describe('openGuestSurface', () => {
     } finally {
       useUIStore.setState({ projectContextTab: previous });
       useProjectsStore.setState({ projects, activeProjectId });
+      useSessionUIStore.setState({ currentSessionDirectory: sessionDirectory });
     }
   });
 
@@ -85,8 +89,17 @@ describe('openGuestSurface', () => {
       expect(await oldInstallation).toMatchObject({ ok: false, code: 'UNSUPPORTED' });
       const pending = useGuestItemStore.getState().pendingItemByGuest[guest.id];
       expect(pending).toMatchObject({ item: { kind: 'link', identifier: 'DEMO-1' }, owner: guestPanelItemOwner(guest, '/repo') });
-      pending.finish?.(true);
+      pending.finish?.('delivered');
       expect(await activeInstallation).toEqual({ ok: true });
+
+      // A newer item for the same panel replaces a waiting one: the replaced request says so, apart from a failure.
+      const replaced = openDetachedGuestSurface(request);
+      const replacing = openDetachedGuestSurface({ ...request, destination: { ...request.destination, item: { kind: 'link', identifier: 'DEMO-2' } } });
+      expect(await replaced).toMatchObject({ ok: false, superseded: true });
+      useGuestItemStore.getState().pendingItemByGuest[guest.id]?.finish?.('failed');
+      const failed = await replacing;
+      expect(failed).toMatchObject({ ok: false, code: 'HOST_UNAVAILABLE' });
+      expect(failed).not.toHaveProperty('superseded');
     } finally {
       useContextWindowStore.setState({ followedDirectory: null });
       useGuestsStore.setState(catalog);

@@ -59,6 +59,7 @@ const DIFF_LAYOUT_OPTIONS: ChipOption<'dynamic' | 'inline' | 'side-by-side'>[] =
 const CHAT_WIDTH_OPTIONS: ChipOption<ChatWidth>[] = [
   { id: 'default', labelKey: 'settings.openchamber.visual.option.chatWidth.default.label' },
   { id: 'wider', labelKey: 'settings.openchamber.visual.option.chatWidth.wider.label' },
+  { id: 'full', labelKey: 'settings.openchamber.visual.option.chatWidth.full.label' },
 ];
 
 const FOLLOW_UP_BEHAVIOR_OPTIONS: ChipOption<FollowUpBehavior>[] = [
@@ -133,6 +134,10 @@ const MessagesTab: React.FC = () => {
   const setShowToolFileIcons = useUIStore((state) => state.setShowToolFileIcons);
   const keepEarlierReplies = useUIStore((state) => state.keepEarlierReplies);
   const setKeepEarlierReplies = useUIStore((state) => state.setKeepEarlierReplies);
+  const keepStepNotes = useUIStore((state) => state.keepStepNotes);
+  const setKeepStepNotes = useUIStore((state) => state.setKeepStepNotes);
+  const expandAllSteps = useUIStore((state) => state.expandAllSteps);
+  const setExpandAllSteps = useUIStore((state) => state.setExpandAllSteps);
   const showTurnChangedFiles = useUIStore((state) => state.showTurnChangedFiles);
   const setShowTurnChangedFiles = useUIStore((state) => state.setShowTurnChangedFiles);
   const chatWidth = useUIStore((state) => state.chatWidth);
@@ -212,6 +217,28 @@ const MessagesTab: React.FC = () => {
             ariaLabel={t('settings.openchamber.visual.field.keepEarlierReplies')}
             info={t('settings.openchamber.visual.field.keepEarlierRepliesInfo')}
             settingsItem="chat.keep-earlier-replies"
+          />
+          <SettingsCheckboxRow
+            checked={keepStepNotes}
+            onChange={(enabled) => {
+              setKeepStepNotes(enabled);
+              void updateDesktopSettings({ keepStepNotes: enabled });
+            }}
+            label={t('settings.openchamber.visual.field.keepStepNotes')}
+            ariaLabel={t('settings.openchamber.visual.field.keepStepNotes')}
+            info={t('settings.openchamber.visual.field.keepStepNotesInfo')}
+            settingsItem="chat.keep-step-notes"
+          />
+          <SettingsCheckboxRow
+            checked={expandAllSteps}
+            onChange={(enabled) => {
+              setExpandAllSteps(enabled);
+              void updateDesktopSettings({ expandAllSteps: enabled });
+            }}
+            label={t('settings.openchamber.visual.field.expandAllSteps')}
+            ariaLabel={t('settings.openchamber.visual.field.expandAllSteps')}
+            info={t('settings.openchamber.visual.field.expandAllStepsInfo')}
+            settingsItem="chat.expand-all-steps"
           />
           <SettingsCheckboxRow
             checked={showTurnChangedFiles}
@@ -375,6 +402,8 @@ const ComposerTab: React.FC = () => {
   const setAllowPromptingSubagentSessions = useUIStore((state) => state.setAllowPromptingSubagentSessions);
   const savePastedImagesAsFiles = useUIStore((state) => state.savePastedImagesAsFiles);
   const setSavePastedImagesAsFiles = useUIStore((state) => state.setSavePastedImagesAsFiles);
+  const snippetPickerEnabled = useUIStore((state) => state.snippetPickerEnabled);
+  const setSnippetPickerEnabled = useUIStore((state) => state.setSnippetPickerEnabled);
   const keepModelOnAgentSwitch = useUIStore((state) => state.keepModelOnAgentSwitch);
   const setKeepModelOnAgentSwitch = useUIStore((state) => state.setKeepModelOnAgentSwitch);
   const inputSpellcheckEnabled = useUIStore((state) => state.inputSpellcheckEnabled);
@@ -514,6 +543,14 @@ const ComposerTab: React.FC = () => {
             ariaLabel={t('settings.openchamber.visual.field.savePastedImagesAsFiles')}
             info={t('settings.openchamber.visual.field.savePastedImagesAsFilesInfo')}
             settingsItem="chat.save-pasted-images"
+          />
+          <SettingsCheckboxRow
+            checked={snippetPickerEnabled}
+            onChange={setSnippetPickerEnabled}
+            label={t('settings.openchamber.visual.field.snippetPickerEnabled')}
+            ariaLabel={t('settings.openchamber.visual.field.snippetPickerEnabled')}
+            info={t('settings.openchamber.visual.field.snippetPickerEnabledInfo')}
+            settingsItem="chat.snippet-picker"
           />
         </div>
       </SettingsSection>
