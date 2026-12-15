@@ -88,11 +88,27 @@ jobs:
 
       - name: UI test suite
         working-directory: packages/ui
-        run: node ../../scripts/run-isolated-tests.mjs src
+        run: |
+          set -o pipefail
+          node ../../scripts/run-isolated-tests.mjs src 2>&1 | tee "$RUNNER_TEMP/ui-tests.log" >/dev/null
+
+      - name: UI test failures
+        if: failure()
+        run: |
+          grep -E "FAIL \(|===== " "$RUNNER_TEMP/ui-tests.log" | head -8 | cut -c1-260 | sed 's/^/::error::/' || true
+          awk '/^===== /{block=1} block' "$RUNNER_TEMP/ui-tests.log" | head -25 | cut -c1-260 | sed 's/^/::error::out: /' || true
 
       - name: SDK test suite
         working-directory: packages/sdk
-        run: node ../../scripts/run-isolated-tests.mjs src scripts
+        run: |
+          set -o pipefail
+          node ../../scripts/run-isolated-tests.mjs src scripts 2>&1 | tee "$RUNNER_TEMP/sdk-tests.log" >/dev/null
+
+      - name: SDK test failures
+        if: failure()
+        run: |
+          grep -E "FAIL \(|===== " "$RUNNER_TEMP/sdk-tests.log" | head -8 | cut -c1-260 | sed 's/^/::error::/' || true
+          awk '/^===== /{block=1} block' "$RUNNER_TEMP/sdk-tests.log" | head -20 | cut -c1-260 | sed 's/^/::error::out: /' || true
 
       - name: Web walkthrough suites
         working-directory: packages/web
