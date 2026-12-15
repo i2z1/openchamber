@@ -26,7 +26,7 @@ How to carry each one:
 - **Budget.** Keep `240_000`, which small local models need. When upstream makes the budget configurable, move to that setting and drop the edit.
 - **Dictation.** Keep the watchdog and the Android constraints until upstream ships its own stall recovery, which shows as `lastAudioAt` in `use-dictation-audio-source.ts` on the new tag.
 - **Version.** Upstream's `packages/web/package.json` patch plus one, then `-fork.<date>.<run>`. Below the newest upstream release the in-app updater offers the upstream build, and its package-manager detector does not know pacman, so nothing blocks the Update button.
-- **Packages.** The tarball and the APK are assets of the `fork-builds` pre-release. The pacman repository is the `pkgrepo` branch, `Server = https://raw.githubusercontent.com/i2z1/openchamber/pkgrepo/x86_64`.
+- **Packages.** The tarball and the APK are assets of the `fork-builds` pre-release; the android job keeps only the newest APK there. The pacman repository is the `pkgrepo` branch, `Server = https://raw.githubusercontent.com/i2z1/openchamber/pkgrepo/x86_64`. The debug signing key is committed at `android/debug.keystore`, deliberately public: it exists so one build installs over the previous one and is not a trust anchor. The APK carries the official app's applicationId and replaces it.
 
 ## Upstream merge procedure
 

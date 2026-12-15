@@ -168,10 +168,10 @@ jobs:
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" pkgrepo
           echo "pacman Server line: https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/pkgrepo/x86_64"
 
-  # Android debug APK of this fork's web UI, bundled by Capacitor. Signed with
-  # ANDROID_DEBUG_KEYSTORE_BASE64 when the secret is set, so one build installs
-  # over the previous one; without the secret each build gets a fresh debug
-  # key and the phone needs an uninstall per update. The applicationId is
+  # Android debug APK of this fork's web UI, bundled by Capacitor. Signed
+  # with the debug key committed at `android/debug.keystore`, so one build
+  # installs over the previous one; the key is deliberately public, it exists
+  # for update convenience and is not a trust anchor. The applicationId is
   # com.openchamber.app, the official app's id: a fork build replaces it, and
   # the official app has to be uninstalled once, because the signatures differ.
   android:
@@ -195,19 +195,11 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Stable debug signing key
-        env:
-          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+      - name: Debug signing key
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.android"
-          if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
-          else
-            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android \
-              -keypass android -alias androiddebugkey -keyalg RSA -validity 10950 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          cp android/debug.keystore "$HOME/.android/debug.keystore"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -258,5 +250,6 @@ jobs:
               --title "Fork builds" \
               --notes "Rolling pre-release of this fork's @openchamber/web bundle and Android APK. Install on a server with: npm install -g <tarball-url>. Install the APK on a phone by opening its download link." 2>/dev/null || true
           fi
+          gh release view fork-builds --json assets --jq '.assets[] | select(.name | startswith("openchamber-android-")) | .name' | xargs -r -n1 gh release delete-asset fork-builds -y
           gh release upload fork-builds "$APK_NAME" --clobber
           echo "APK: $(gh release view fork-builds --json assets --jq '.assets[] | select(.name | startswith("openchamber-android-")) | .browser_download_url' | tail -1)"
