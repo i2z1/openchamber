@@ -88,11 +88,11 @@ jobs:
 
       - name: UI test suite
         working-directory: packages/ui
-        run: bun test
+        run: node ../../scripts/run-isolated-tests.mjs src
 
       - name: SDK test suite
         working-directory: packages/sdk
-        run: bun test
+        run: node ../../scripts/run-isolated-tests.mjs src scripts
 
       - name: Web walkthrough suites
         working-directory: packages/web
