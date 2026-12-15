@@ -53,10 +53,20 @@ jobs:
           CHECK_BASE: ${{ inputs.base }}
         run: |
           set -euo pipefail
+          # The gate judges the fork delta, not the merge that brought upstream
+          # in: upstream's own tree does not follow this fork's file-size limit
+          # and anti-slop ratchet. The most recent upstream tag reachable from
+          # HEAD is what the delta is measured against; the workflow input
+          # overrides it.
           if [ -n "$CHECK_BASE" ]; then
             bun run check:changed -- --base "$CHECK_BASE"
           else
-            bun run check:changed
+            UPSTREAM_TAG=$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD || true)
+            if [ -n "$UPSTREAM_TAG" ]; then
+              bun run check:changed -- --base "$UPSTREAM_TAG"
+            else
+              bun run check:changed
+            fi
           fi
 
       - name: UI test suite

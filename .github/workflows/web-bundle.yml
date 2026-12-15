@@ -29,8 +29,6 @@ jobs:
   checks:
     name: Type-check, lint, dead code, tests
     uses: ./.github/workflows/fork-checks.yml
-    with:
-      base: origin/main~1
 
   build:
     needs: checks
