@@ -69,10 +69,15 @@ jobs:
               bun run check:changed 2>&1 | tee "$RUNNER_TEMP/gate.log" || status=$?
             fi
           fi
-          # Job logs need repository admin to download; re-emit the gate's
-          # findings as ::error:: so the check-run annotations carry them where
-          # the API can read them. GitHub keeps the first 10 error annotations
-          # per step, so the knip noise goes through a filter first.
+          # Job logs need repository admin to download; the step summary and
+          # the ::error:: annotations are both readable through the API.
+          {
+            echo '## Change gate log'
+            echo ''
+            echo '```'
+            sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/gate.log" | tail -250
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           grep -E ": error |error TS" "$RUNNER_TEMP/gate.log" | sed 's/^/::error::/' | head -10 || true
           grep -vE "knip\.json|Remove redundant|Refine|Resolved, downloaded|Saved lockfile|Resolving dependencies|bunx knip|▶ |Configuration hints|^\s*$|^\s*\\$ " "$RUNNER_TEMP/gate.log" | tail -8 | sed 's/^/::error::/' || true
           exit "$status"
