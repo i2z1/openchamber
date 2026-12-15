@@ -1,5 +1,9 @@
 # OpenChamber Agent Guide
 
+## Fork
+
+This checkout is the `i2z1` fork of openchamber/openchamber, a private fork. Upstream is the source of releases to merge from, and nothing goes the other way: no pull request, issue or feature request there, until the owner says a pull request is being prepared. `CONTRIBUTING.md` and the Pull Request Handoff section below describe upstream's own process. Read [FORK.md](FORK.md) before merging an upstream release, before changing the walkthrough language lists, dictation capture or the fork's workflows and `arch/PKGBUILD`, and for where builds and tests run: in CI, on no workstation.
+
 ## Purpose
 
 OpenChamber provides shared web, desktop, VS Code, hosted-mobile, and native-mobile UI surfaces for OpenCode.
