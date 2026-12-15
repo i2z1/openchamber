@@ -1,6 +1,7 @@
 import { GUEST_MICROPHONE_FRAME_MAX, HostRequestError } from '@openchamber/sdk';
 
 import { audioCaptureConstraints } from '../audio-input-constraints';
+import { everyDelay } from '../timing/everyDelay';
 import { create } from 'zustand';
 
 export const useGuestListeningStore = create<{ captureCountByGuest: Record<string, number> }>(() => ({
@@ -66,19 +67,9 @@ interface LiveGraph {
   processor: ScriptProcessorNode;
   mute: GainNode;
   lastAudioAt: number;
-  watchdog: ReturnType<typeof setInterval> | null;
+  watchdog: (() => void) | null;
 }
 
-/**
- * The capture below is clocked by the AudioContext render loop (a
- * ScriptProcessorNode), so platform-side stalls of that loop - observed on
- * Android WebViews after the VOIP routing switch or after the screen wakes
- * up - leave a "live" microphone that silently delivers nothing and raises
- * no error. A watchdog rebuilds the graph when render callbacks stop
- * arriving; a freshly built graph usually renders immediately, so the guest
- * keeps recording through the hiccup. Only after several failed rebuilds is
- * the capture treated as lost.
- */
 export const startGuestMicrophone = async ({ sampleRate, onSamples, onDeviceLost }: StartOptions): Promise<GuestMicrophoneCapture> => {
   if (!canCaptureGuestMicrophone()) {
     throw new HostRequestError('UNSUPPORTED', 'This app cannot capture the microphone.');
@@ -91,7 +82,7 @@ export const startGuestMicrophone = async ({ sampleRate, onSamples, onDeviceLost
 
   const teardown = (g: LiveGraph) => {
     if (g.watchdog) {
-      clearInterval(g.watchdog);
+      g.watchdog();
       g.watchdog = null;
     }
     g.processor.onaudioprocess = null;
@@ -132,8 +123,6 @@ export const startGuestMicrophone = async ({ sampleRate, onSamples, onDeviceLost
     };
     for (const track of stream.getAudioTracks()) {
       track.addEventListener('ended', () => {
-        // Route or device changed (e.g. Bluetooth headset switched): rebuild
-        // onto the new default device instead of ending the session.
         if (stopped || graph !== g) return;
         void rebuild(g);
       });
@@ -152,12 +141,12 @@ export const startGuestMicrophone = async ({ sampleRate, onSamples, onDeviceLost
       throw new HostRequestError('HOST_REJECTED', 'Audio could not start. Open the microphone from a click.');
     }
 
-    g.watchdog = setInterval(() => {
+    g.watchdog = everyDelay(STALL_CHECK_MS, () => {
       if (stopped || graph !== g) return;
       if (typeof document !== 'undefined' && document.hidden) return;
       if (Date.now() - g.lastAudioAt <= STALL_AFTER_MS) return;
       void rebuild(g);
-    }, STALL_CHECK_MS);
+    });
     return g;
   };
 

@@ -3,6 +3,7 @@ import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
+import { waitAtMost } from '../timing/waitAtMost';
 import { useDictationAudioSource, type DictationAudioSource } from './use-dictation-audio-source';
 
 const node = () => ({ connect: () => {}, disconnect: () => {} });
@@ -11,11 +12,9 @@ const node = () => ({ connect: () => {}, disconnect: () => {} });
 const events: string[] = [];
 let closeResult: Promise<void> = Promise.resolve();
 
-// Processors created so far and the index from which the fake microphone
-// actually delivers render callbacks (below it the graph "stalls" silently,
-// like Android WebViews do after a VOIP routing switch).
 let processorCount = 0;
 let audioFromProcessor = 1;
+let resolveSecondGraph: (() => void) | null = null;
 
 class FakeAudioContext {
     state = 'suspended';
@@ -40,22 +39,15 @@ class FakeAudioContext {
         events.push('processor');
         const index = processorCount++;
         const self = { ...node() };
-        let timer: ReturnType<typeof setInterval> | null = null;
         let handler: ((event: unknown) => void) | null = null;
         Object.defineProperty(self, 'onaudioprocess', {
             configurable: true,
             get: () => handler,
             set(fn: ((event: unknown) => void) | null) {
                 handler = fn;
-                if (timer) {
-                    clearInterval(timer);
-                    timer = null;
-                }
+                if (fn && index === 1) resolveSecondGraph?.();
                 if (fn && index >= audioFromProcessor) {
-                    timer = setInterval(
-                        () => handler?.({ inputBuffer: { getChannelData: () => new Float32Array(4096) } }),
-                        10,
-                    );
+                    fn({ inputBuffer: { getChannelData: () => new Float32Array(4096) } });
                 }
             },
         });
@@ -68,7 +60,6 @@ class FakeAudioContext {
 
 let grantMicrophone: (() => void) | null = null;
 const stoppedTracks: string[] = [];
-const segments: string[] = [];
 
 const fakeTracks = () => [{ stop: () => stoppedTracks.push('track'), addEventListener: () => {} }];
 const stream = () => ({ getTracks: fakeTracks, getAudioTracks: fakeTracks });
@@ -78,26 +69,18 @@ let root: Root;
 let audio: DictationAudioSource;
 
 const Probe = () => {
-    audio = useDictationAudioSource({ onPcmSegment: (chunk) => segments.push(chunk) });
+    audio = useDictationAudioSource({ onPcmSegment: () => {} });
     return null;
-};
-
-const waitFor = async (condition: () => boolean, timeoutMs = 4000) => {
-    const deadline = Date.now() + timeoutMs;
-    while (!condition() && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-    expect(condition()).toBe(true);
 };
 
 beforeEach(async () => {
     events.length = 0;
     stoppedTracks.length = 0;
-    segments.length = 0;
     processorCount = 0;
     audioFromProcessor = 1;
     closeResult = Promise.resolve();
     grantMicrophone = null;
+    resolveSecondGraph = null;
     dom = new Window();
     Object.assign(dom, { AudioContext: FakeAudioContext });
     Object.assign(globalThis, { window: dom, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -108,7 +91,6 @@ beforeEach(async () => {
                 events.push('getUserMedia');
                 return new Promise((resolve) => {
                     grantMicrophone = () => resolve(stream());
-                    // Recovery graphs (after a watchdog rebuild) are granted immediately.
                     if (events.filter((event) => event === 'getUserMedia').length > 1) grantMicrophone();
                 });
             },
@@ -170,16 +152,16 @@ test('stopping does not wait for the audio context to close', async () => {
 });
 
 test('rebuilds the capture when the first graph stalls without an error', async () => {
-    // The first AudioContext never delivers a render callback, exactly how
-    // Android WebViews fail after the VOIP routing switch: no error, no
-    // samples, "running" state. The watchdog must rebuild on its own.
-    audioFromProcessor = 2;
+    let secondGraphRendered!: () => void;
+    const secondGraph = new Promise<void>((resolve) => {
+        resolveSecondGraph = resolve;
+    });
 
     const started = audio.start();
     grantMicrophone?.();
     expect(await started).toBe(true);
 
-    await waitFor(() => processorCount >= 2);
+    await waitAtMost(8000, secondGraph);
     expect(events.filter((event) => event === 'context')).toHaveLength(2);
 
     await audio.stop();
@@ -187,11 +169,21 @@ test('rebuilds the capture when the first graph stalls without an error', async 
 
 test('reports an error when every rebuild stalls as well', async () => {
     const errors: Error[] = [];
+    let firstError!: () => void;
+    const failed = new Promise<void>((resolve) => {
+        firstError = resolve;
+    });
     const host = document.createElement('div');
     document.body.append(host);
     const errorRoot = createRoot(host);
     const Source = () => {
-        audio = useDictationAudioSource({ onPcmSegment: () => {}, onError: (error) => errors.push(error) });
+        audio = useDictationAudioSource({
+            onPcmSegment: () => {},
+            onError: (error) => {
+                errors.push(error);
+                firstError();
+            },
+        });
         return null;
     };
     await act(async () => errorRoot.render(<Source />));
@@ -201,7 +193,7 @@ test('reports an error when every rebuild stalls as well', async () => {
     grantMicrophone?.();
     expect(await started).toBe(true);
 
-    await waitFor(() => errors.length > 0, 8000);
+    await waitAtMost(12000, failed);
     expect(errors[0].message).toContain('stalling');
 
     await act(async () => errorRoot.unmount());

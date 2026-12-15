@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { audioCaptureConstraints } from '../audio-input-constraints';
+import { everyDelay } from '../timing/everyDelay';
 
 export interface DictationAudioSourceConfig {
     onPcmSegment: (base64Pcm: string) => void;
@@ -18,16 +19,6 @@ export interface DictationAudioSource {
 const OUTPUT_RATE = 16000;
 const CHUNK_SAMPLES = OUTPUT_RATE;
 
-/**
- * ScriptProcessorNode is clocked by the AudioContext render loop, and that
- * loop is clocked by the platform output stream. On Android (Chromium
- * WebViews in particular, e.g. after the VOIP routing switch or after the
- * screen wakes up) the render loop can fail to start or stop mid capture
- * without raising any error: `ctx.state` stays "running", the microphone
- * track stays "live", and `onaudioprocess` simply never fires. Watch for
- * missing render callbacks and rebuild the capture graph - a fresh graph
- * usually renders immediately.
- */
 const STALL_CHECK_MS = 200;
 const STALL_AFTER_MS = 600;
 const MAX_SESSION_RECOVERIES = 3;
@@ -99,9 +90,8 @@ interface CaptureGraph {
     processor: ScriptProcessorNode | null;
     gain: GainNode | null;
     started: boolean;
-    /** Timestamp of the last `onaudioprocess` callback this graph delivered. */
     lastAudioAt: number;
-    watchdog: ReturnType<typeof setInterval> | null;
+    watchdog: (() => void) | null;
 }
 
 const emptyGraph = (): CaptureGraph => ({
@@ -168,9 +158,6 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
     }, [config.onPcmSegment, config.onError]);
 
     const graphRef = useRef<CaptureGraph>(emptyGraph());
-    // PCM awaiting a 1-second chunk boundary. Lives on the hook rather than
-    // on a graph so a stall-triggered rebuild does not drop the tail of the
-    // speech heard before the stall.
     const pendingRef = useRef<Int16Array>(new Int16Array(0));
     const userActiveRef = useRef(false);
     const recoveringRef = useRef(false);
@@ -179,7 +166,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
     const teardownGraph = useCallback((graph: CaptureGraph) => {
         graph.started = false;
         if (graph.watchdog) {
-            clearInterval(graph.watchdog);
+            graph.watchdog();
             graph.watchdog = null;
         }
         if (graph.processor) {
@@ -198,8 +185,6 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
         }
     }, []);
 
-    // Indirection so the graph can trigger recovery before `recover` is
-    // defined and without re-creating graphs on every callback change.
     const recoverRef = useRef<(stalled: CaptureGraph) => void>(() => {});
 
     const failCapture = useCallback((error: Error) => {
@@ -275,9 +260,6 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
 
             for (const track of stream.getAudioTracks()) {
                 track.addEventListener('ended', () => {
-                    // The route or device changed (e.g. a Bluetooth headset
-                    // was switched away from): rebuild now instead of
-                    // streaming silence until the watchdog notices.
                     if (userActiveRef.current && graphRef.current === graph) {
                         void recoverRef.current(graph);
                     }
@@ -288,11 +270,10 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
             processor.connect(gain);
             gain.connect(context.destination);
 
-            graph.watchdog = setInterval(() => {
+            graph.watchdog = everyDelay(STALL_CHECK_MS, () => {
                 if (!userActiveRef.current || graphRef.current !== graph || !graph.started) {
                     return;
                 }
-                // Backgrounded tabs throttle rendering legitimately.
                 if (typeof document !== 'undefined' && document.hidden) {
                     return;
                 }
@@ -300,7 +281,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
                     return;
                 }
                 void recoverRef.current(graph);
-            }, STALL_CHECK_MS);
+            });
 
             return 'ok';
         } catch (error) {

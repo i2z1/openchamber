@@ -70,10 +70,12 @@ jobs:
             fi
           fi
           # Job logs need repository admin to download; re-emit the gate's
-          # verdict and every finding as ::error:: so the check-run annotations
-          # carry them where the API can read them.
-          grep -E ": error |error TS|✗ Failed|Failed:|over the limit|new findings" "$RUNNER_TEMP/gate.log" | sed 's/^/::error::/' | head -50 || true
-          tail -5 "$RUNNER_TEMP/gate.log" | sed 's/^/::error::verdict: /' || true
+          # verdict, its dead-code and ratchet sections, and every type error
+          # as ::error:: so the check-run annotations carry them where the API
+          # can read them.
+          sed -n '/▶ dead code/,$p' "$RUNNER_TEMP/gate.log" | sed 's/^/::error::/' | head -45 || true
+          grep -E ": error |error TS" "$RUNNER_TEMP/gate.log" | sed 's/^/::error::/' | head -10 || true
+          tail -3 "$RUNNER_TEMP/gate.log" | sed 's/^/::error::verdict: /' || true
           exit "$status"
 
       - name: UI test suite
