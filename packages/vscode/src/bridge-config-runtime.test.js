@@ -25,7 +25,7 @@ const { handleConfigBridgeMessage } = await import('./bridge-config-runtime.ts')
 const tempRoots = [];
 const originalOpencodeConfig = process.env.OPENCODE_CONFIG;
 
-const createCtx = (workingDirectory, restartImpl = async () => undefined) => {
+const createCtx = (workingDirectory, restartImpl = async () => true) => {
   const restart = mock(restartImpl);
   return {
     restart,
@@ -627,13 +627,13 @@ describe('VS Code plugin switches', () => {
     expect(fs.existsSync(path.join(storage, 'plugin-switches.json'))).toBe(false);
   });
 
-  test('refuses a switch when the extension connects to an external OpenCode', async () => {
+  test.each(['external', 'shared'])('refuses a switch in %s mode', async (mode) => {
     const base = createCtx(os.tmpdir());
     const ctx = {
       ...base,
       manager: {
         ...base.manager,
-        getDebugInfo: () => ({ mode: 'external' }),
+        getDebugInfo: () => ({ mode }),
       },
     };
     let thrown;

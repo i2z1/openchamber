@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type Locale, useI18n } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n';
+import {
+  firstWalkthroughLanguage,
+  isWalkthroughLanguage,
+  readPersistedWalkthroughLanguage,
+  type WalkthroughLanguage,
+} from '@/lib/walkthrough/languages';
 import { buildWalkthroughView } from '@/lib/walkthrough/model';
 import type { WalkthroughTarget } from '@/lib/walkthrough/types';
 import { useCallableModelProviders } from '@/hooks/useCallableModelProviders';
@@ -17,7 +23,7 @@ interface WalkthroughReviewOptions {
 }
 
 export const useWalkthroughReview = ({ directory, target, visible, needsSourceSelection, revision }: WalkthroughReviewOptions) => {
-  const { locale, locales } = useI18n();
+  const { locale } = useI18n();
   const runtimeKey = useGitStore((state) => state.runtimeKey);
   const entry: WalkthroughEntry = useWalkthroughStore((state) => state.getEntry(directory, target));
   const load = useWalkthroughStore((state) => state.load);
@@ -31,12 +37,15 @@ export const useWalkthroughReview = ({ directory, target, visible, needsSourceSe
   const composerModelId = useConfigStore((state) => state.currentModelId) || undefined;
 
   const generatedLanguage = entry.result?.language;
-  const activeLanguage: Locale = (
-    selectedLanguage && locales.includes(selectedLanguage as Locale)
-      ? (selectedLanguage as Locale)
-      : generatedLanguage && locales.includes(generatedLanguage as Locale)
-        ? (generatedLanguage as Locale)
-        : locale
+  const fallbackLanguage = readPersistedWalkthroughLanguage()
+    ?? firstWalkthroughLanguage(globalThis.window?.navigator.languages ?? [])
+    ?? locale;
+  const activeLanguage: WalkthroughLanguage = (
+    selectedLanguage && isWalkthroughLanguage(selectedLanguage)
+      ? selectedLanguage
+      : generatedLanguage && isWalkthroughLanguage(generatedLanguage)
+        ? generatedLanguage
+        : fallbackLanguage
   );
 
   const lastPrRead = useRef<string | null>(null);
@@ -132,12 +141,11 @@ export const useWalkthroughReview = ({ directory, target, visible, needsSourceSe
   const shownModel = entry.result?.model
     ? `${entry.result.model.providerID}/${entry.result.model.modelID}`
     : undefined;
-  const shownLanguage = entry.result?.language;
-  const shownLocale = shownLanguage && locales.includes(shownLanguage as Locale)
-    ? (shownLanguage as Locale)
+  const shownLanguage = entry.result?.language && isWalkthroughLanguage(entry.result.language)
+    ? entry.result.language
     : undefined;
   const settled = entry.status === 'ready' && Boolean(view);
-  const languageMissing = settled && Boolean(shownLocale) && shownLocale !== activeLanguage;
+  const languageMissing = settled && Boolean(shownLanguage) && shownLanguage !== activeLanguage;
   const modelMissing = settled && Boolean(shownModel) && Boolean(activeModel) && shownModel !== activeModel;
 
   const stageProgress = useWalkthroughStageProgress(entry.stage, isGenerating);
@@ -230,7 +238,7 @@ export const useWalkthroughReview = ({ directory, target, visible, needsSourceSe
     errorMessage,
     languageMissing,
     modelMissing,
-    shownLocale,
+    shownLanguage,
     activeLanguage,
     selectLanguage,
     activeModelId,

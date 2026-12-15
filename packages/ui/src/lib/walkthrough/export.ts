@@ -1,5 +1,6 @@
-import { type I18nKey, type I18nParams, type Locale, LOCALES, getLocaleDirection } from '@/lib/i18n';
+import { type I18nKey, type I18nParams } from '@/lib/i18n';
 import { buildWalkthroughView, mergeRunPatch } from './model';
+import { isWalkthroughLanguage, walkthroughLanguageDirection, type WalkthroughLanguage } from './languages';
 import type { WalkthroughHunk, WalkthroughObservationKind, WalkthroughResult } from './types';
 
 export type WalkthroughExportFormat = 'markdown' | 'html';
@@ -28,7 +29,7 @@ interface ExportDocument {
   staleBanner: string | null;
   chapters: Array<{ title: string; blurb: string; stops: ExportStop[] }>;
   uncovered: { title: string; runs: ExportRun[] } | null;
-  language: Locale | null;
+  language: WalkthroughLanguage | null;
 }
 
 const OBSERVATION_LABEL_KEY = {
@@ -104,7 +105,7 @@ const buildDocument = (result: WalkthroughResult, t: Translate): ExportDocument 
     uncovered: view.uncoveredHunks.length > 0
       ? { title: t('walkthrough.uncovered.title', { count: view.uncoveredHunks.length }), runs: toRuns(view.uncoveredHunks, routine) }
       : null,
-    language: LOCALES.find((locale) => locale === result.language) ?? null,
+    language: isWalkthroughLanguage(result.language) ? result.language : null,
   };
 };
 
@@ -255,7 +256,7 @@ const toHtml = (doc: ExportDocument): string => {
   if (doc.uncovered) {
     body.push('<section>', `<h2 dir="auto">${escapeHtml(doc.uncovered.title)}</h2>`, htmlRuns(doc.uncovered.runs), '</section>');
   }
-  const languageAttributes = doc.language ? ` lang="${doc.language}" dir="${getLocaleDirection(doc.language)}"` : '';
+  const languageAttributes = doc.language ? ` lang="${doc.language}" dir="${walkthroughLanguageDirection(doc.language)}"` : '';
   return [
     `<!doctype html><html${languageAttributes}><head><meta charset="utf-8">`,
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">',

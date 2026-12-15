@@ -3,6 +3,7 @@ import { Window } from 'happy-dom';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
+import { waitAtMost } from '../timing/waitAtMost';
 import { useDictationAudioSource, type DictationAudioSource } from './use-dictation-audio-source';
 
 const node = () => ({ connect: () => {}, disconnect: () => {} });
@@ -10,6 +11,11 @@ const node = () => ({ connect: () => {}, disconnect: () => {} });
 // Records what start() does synchronously, inside the click that called it.
 const events: string[] = [];
 let closeResult: Promise<void> = Promise.resolve();
+
+let processorCount = 0;
+let audioFromProcessor = 1;
+let resolveSecondGraph: (() => void) | null = null;
+let secondGraphRendered: Promise<void> = Promise.resolve();
 
 class FakeAudioContext {
     state = 'suspended';
@@ -32,7 +38,21 @@ class FakeAudioContext {
     }
     createScriptProcessor() {
         events.push('processor');
-        return { ...node(), onaudioprocess: null };
+        const index = processorCount++;
+        const self = { ...node() };
+        let handler: ((event: unknown) => void) | null = null;
+        Object.defineProperty(self, 'onaudioprocess', {
+            configurable: true,
+            get: () => handler,
+            set(fn: ((event: unknown) => void) | null) {
+                handler = fn;
+                if (fn && index === 1) resolveSecondGraph?.();
+                if (fn && index >= audioFromProcessor) {
+                    fn({ inputBuffer: { getChannelData: () => new Float32Array(4096) } });
+                }
+            },
+        });
+        return self;
     }
     createGain() {
         return { ...node(), gain: { value: 1 } };
@@ -42,7 +62,8 @@ class FakeAudioContext {
 let grantMicrophone: (() => void) | null = null;
 const stoppedTracks: string[] = [];
 
-const stream = () => ({ getTracks: () => [{ stop: () => stoppedTracks.push('track') }] });
+const fakeTracks = () => [{ stop: () => stoppedTracks.push('track'), addEventListener: () => {} }];
+const stream = () => ({ getTracks: fakeTracks, getAudioTracks: fakeTracks });
 
 let dom: Window;
 let root: Root;
@@ -56,8 +77,13 @@ const Probe = () => {
 beforeEach(async () => {
     events.length = 0;
     stoppedTracks.length = 0;
+    processorCount = 0;
+    audioFromProcessor = 1;
     closeResult = Promise.resolve();
     grantMicrophone = null;
+    secondGraphRendered = new Promise<void>((resolve) => {
+        resolveSecondGraph = resolve;
+    });
     dom = new Window();
     Object.assign(dom, { AudioContext: FakeAudioContext });
     Object.assign(globalThis, { window: dom, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -68,6 +94,7 @@ beforeEach(async () => {
                 events.push('getUserMedia');
                 return new Promise((resolve) => {
                     grantMicrophone = () => resolve(stream());
+                    if (events.filter((event) => event === 'getUserMedia').length > 1) grantMicrophone();
                 });
             },
         },
@@ -126,3 +153,46 @@ test('stopping does not wait for the audio context to close', async () => {
     expect(order).toEqual(['stopped', 'closed']);
     expect(stoppedTracks).toEqual(['track']);
 });
+
+test('rebuilds the capture when the first graph stalls without an error', async () => {
+    const started = audio.start();
+    grantMicrophone?.();
+    expect(await started).toBe(true);
+
+    await waitAtMost(8000, secondGraphRendered);
+    expect(events.filter((event) => event === 'context')).toHaveLength(2);
+
+    await audio.stop();
+});
+
+test('reports an error when every rebuild stalls as well', async () => {
+    const errors: Error[] = [];
+    let firstError!: () => void;
+    const failed = new Promise<void>((resolve) => {
+        firstError = resolve;
+    });
+    const host = document.createElement('div');
+    document.body.append(host);
+    const errorRoot = createRoot(host);
+    const Source = () => {
+        audio = useDictationAudioSource({
+            onPcmSegment: () => {},
+            onError: (error) => {
+                errors.push(error);
+                firstError();
+            },
+        });
+        return null;
+    };
+    await act(async () => errorRoot.render(<Source />));
+    audioFromProcessor = Number.MAX_SAFE_INTEGER;
+
+    const started = audio.start();
+    grantMicrophone?.();
+    expect(await started).toBe(true);
+
+    await waitAtMost(12000, failed);
+    expect(errors[0].message).toContain('stalling');
+
+    await act(async () => errorRoot.unmount());
+}, 15000);

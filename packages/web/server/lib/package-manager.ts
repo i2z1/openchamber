@@ -9,9 +9,11 @@ import { getWebPackagePaths } from './web-package-paths.js';
 import { fetchUpdateNotes } from './changelog/update-notes.js';
 import { compareVersions } from './version-order.js';
 import { isUsageReportingAllowed } from './usage-reporting.js';
-import { getSpawnSyncBaseOptions, spawnPackageManagerProbe } from './package-manager-probe.js';
+import { getCommandOutput, getSpawnSyncBaseOptions, spawnPackageManagerProbe } from './package-manager-probe.js';
 import { resolveNpmRegistryRequest } from './npm/npm-registry-config.js';
 import { parseJsonFileText, type JsonObject, type JsonValue } from './shared/json-values.js';
+
+export { getNpmUpdatePermissionError } from './npm-update-permissions.js';
 
 type VersionValue = JsonValue | undefined;
 type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun';
@@ -86,7 +88,7 @@ function sanitizeInstallScope(scope: string) {
   return 'web';
 }
 
-function getOrCreateInstallId(scope = 'web') {
+export function getOrCreateInstallId(scope = 'web') {
   const configDir = getOpenChamberConfigDir();
   const normalizedScope = sanitizeInstallScope(scope);
   const idPath = path.join(configDir, `install-id-${normalizedScope}`);
@@ -281,26 +283,6 @@ function getUniquePaths(paths: string[]) {
     result.push(path.resolve(value));
   }
   return result;
-}
-
-function getCommandOutput(command: string, args: string[]) {
-  try {
-    const result = spawnPackageManagerProbe(command, args, {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 10000,
-      ...getSpawnSyncBaseOptions(),
-    });
-
-    if (result.status !== 0) {
-      return null;
-    }
-
-    const stdout = result.stdout.trim();
-    return stdout || null;
-  } catch {
-    return null;
-  }
 }
 
 function getGlobalBinDirs(pm: string) {
@@ -528,7 +510,7 @@ export function isUnmanagedInstall() {
 }
 
 export function detectPackageManager() {
-  return detectPackageManagerDetails().packageManager;
+  return (cachedDetection ?? detectPackageManagerDetails()).packageManager;
 }
 
 function detectPackageManagerFromInstallPath(pkgPath: string) {

@@ -34,3 +34,23 @@ tail collapsed, so the DOM does not contain the whole walkthrough.
 GFM viewers find literal autolinks in text after backslash escapes are decoded,
 so `https\://` still turns into a link. A code span is never autolinked, keeps
 the address intact for copying and needs no invisible characters.
+
+### Why walkthrough languages are more than interface locales
+
+The picker offers every interface locale plus `EXTRA_WALKTHROUGH_LANGUAGES`
+(`ru` in this fork): a walkthrough prose language is not an interface locale.
+Interface catalogs, settings validation and locale parity tests stay exactly
+upstream's, and each locale upstream adds merges without touching this fork. A
+browser asking for `ru-RU` gets English interface text and a Russian
+walkthrough. The server keeps the same extras in
+`packages/web/server/lib/walkthrough/languages.ts`, and its test pins the
+interface lists together; the two extras lists cannot see each other, so they
+are kept in step by hand. The default chain is explicit choice → language of
+what is on screen → last explicit choice, kept in `localStorage`
+(`openchamber.walkthrough.language.v1`) → browser language → interface locale.
+The last two exist because the choice used to die with the page: every reload
+put a new walkthrough back on the interface locale's language, and a Russian
+browser had to pick Russian again after each reload. The picker labels
+interface locales through the catalogs and shows an extra language under its
+endonym in every interface language: a translated label would need an entry in
+every catalog, which is what the extras exist to avoid.

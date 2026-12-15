@@ -1,0 +1,115 @@
+name: Fork checks
+
+# The fork's whole verification, and the only place builds and tests run.
+# Runs on every non-main branch push so a change is checked before it merges,
+# and is reused by web-bundle.yml as the gate in front of every package: a red
+# check builds nothing.
+
+on:
+  push:
+    branches-ignore:
+      - main
+  workflow_call:
+    inputs:
+      base:
+        description: Ref the change is diffed against; empty means merge-base with origin/main
+        required: false
+        type: string
+  workflow_dispatch:
+
+concurrency:
+  group: fork-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Type-check, lint, dead code, tests
+    runs-on: ubuntu-latest
+    env:
+      # The dead-code step walks the whole workspace and exceeds the default
+      # Node heap on the 16 GB runner otherwise.
+      NODE_OPTIONS: --max-old-space-size=12288
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: bun run postinstall
+
+      - name: Change gate
+        env:
+          CHECK_BASE: ${{ inputs.base }}
+        run: |
+          set -o pipefail
+          # The gate judges the fork delta, not the merge that brought upstream
+          # in: upstream's own tree does not follow this fork's file-size limit
+          # and anti-slop ratchet. The most recent upstream tag reachable from
+          # HEAD is what the delta is measured against; the workflow input
+          # overrides it.
+          status=0
+          if [ -n "$CHECK_BASE" ]; then
+            bun run check:changed -- --base "$CHECK_BASE" 2>&1 | tee "$RUNNER_TEMP/gate.log" || status=$?
+          else
+            UPSTREAM_TAG=$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD || true)
+            if [ -n "$UPSTREAM_TAG" ]; then
+              bun run check:changed -- --base "$UPSTREAM_TAG" 2>&1 | tee "$RUNNER_TEMP/gate.log" || status=$?
+            else
+              bun run check:changed 2>&1 | tee "$RUNNER_TEMP/gate.log" || status=$?
+            fi
+          fi
+          # Job logs need repository admin to download; the ::error::
+          # annotations are readable through the API, and GitHub keeps the
+          # first 10 per step. Passing lines are stripped so the failing
+          # package's own findings land inside that limit.
+          grep "ui lint:" "$RUNNER_TEMP/gate.log" | grep "::error" | head -6 | cut -c1-300 | sed 's/^/::error::/' || true
+          exit "$status"
+
+      - name: Dead-code findings
+        if: failure()
+        env:
+          NODE_OPTIONS: --max-old-space-size=12288
+        run: |
+          set -uo pipefail
+          bunx knip@5.80.0 --include files,exports,nsExports,types,nsTypes,enumMembers,duplicates 2>&1 \
+            | grep -vE "knip\.json|Remove redundant|Refine|Resolved, downloaded|Saved lockfile|Resolving dependencies|bunx knip|▶ |Configuration hints|^\s*$" \
+            | head -40 | sed 's/^/::error::/' || true
+
+      - name: UI test suite
+        working-directory: packages/ui
+        run: |
+          set -o pipefail
+          node ../../scripts/run-isolated-tests.mjs src 2>&1 | tee "$RUNNER_TEMP/ui-tests.log" >/dev/null
+
+      - name: UI test failures
+        if: failure()
+        run: |
+          grep -E "FAIL \(|===== " "$RUNNER_TEMP/ui-tests.log" | head -8 | cut -c1-260 | sed 's/^/::error::/' || true
+          awk '/^===== /{block=1} block' "$RUNNER_TEMP/ui-tests.log" | head -25 | cut -c1-260 | sed 's/^/::error::out: /' || true
+
+      - name: SDK test suite
+        working-directory: packages/sdk
+        run: |
+          set -o pipefail
+          node ../../scripts/run-isolated-tests.mjs src scripts 2>&1 | tee "$RUNNER_TEMP/sdk-tests.log" >/dev/null
+
+      - name: SDK test failures
+        if: failure()
+        run: |
+          grep -E "FAIL \(|===== " "$RUNNER_TEMP/sdk-tests.log" | head -8 | cut -c1-260 | sed 's/^/::error::/' || true
+          awk '/^===== /{block=1} block' "$RUNNER_TEMP/sdk-tests.log" | head -20 | cut -c1-260 | sed 's/^/::error::out: /' || true
+
+      - name: Web walkthrough suites
+        working-directory: packages/web
+        run: bun x vitest run server/lib/walkthrough

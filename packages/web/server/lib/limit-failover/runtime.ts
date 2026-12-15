@@ -22,7 +22,7 @@ export type LimitFailoverAnnouncement = {
 };
 
 export type LimitFailoverDecision =
-  | { action: 'none' }
+  | { action: 'none'; exhausted?: true }
   | { action: 'retry' }
   | { action: 'use-credential'; credentialID: string; resetAt: number; ticket: string }
   | { action: 'switch-model'; model: FailoverModel; ticket: string };
@@ -76,6 +76,7 @@ const CONSOLE_INTEGRATION_ID = "opencode"
 const GO_PROVIDER_ID = "opencode-go"
 const CONSOLE_DEFAULT_SERVER = "https://opencode.ai/console"
 const CONSOLE_RETIRED_SERVER = "https://console.opencode.ai"
+const CONSOLE_WORKSPACE_HEADER = "x-opencode-org-id"
 
 // Location-scoped reads answer { location, data }.
 const failoverAccounts = async (ctx, providerID) => {
@@ -123,7 +124,8 @@ const borrowedSecrets = async (ctx, accounts, credentialID) => {
   ])
   const secret = (value) => (value?.type === "key" ? value.key : value?.type === "oauth" ? value.access : undefined)
   if (!secret(from) || !secret(to) || consoleServer(from) !== consoleServer(to)) return undefined
-  return { from: secret(from), to: secret(to) }
+  const workspace = (value) => (typeof value.metadata?.orgID === "string" && value.metadata.orgID ? value.metadata.orgID : undefined)
+  return { from: secret(from), to: secret(to), fromWorkspace: workspace(from), toWorkspace: workspace(to) }
 }
 
 // OpenCode builds every request with the active account. This puts the borrowed account's secret where the
@@ -137,7 +139,13 @@ const borrowCredentials = async (ctx, borrowedAccounts, event) => {
   if (!secrets) return
   for (const [name, value] of [...event.request.headers]) {
     if (value.includes(secrets.from)) event.request.headers.set(name, value.replaceAll(secrets.from, secrets.to))
+    // The Console's config pins the active account's workspace in a header, and refuses a credential of another
+    // workspace sent with it.
+    else if (value === secrets.fromWorkspace) event.request.headers.delete(name)
   }
+  // The request names the borrowed account's workspace the way the Console's config would for it: an account
+  // signed in to a workspace sends it, and one without (a key belongs to one already) sends none.
+  if (secrets.toWorkspace) event.request.headers.set(CONSOLE_WORKSPACE_HEADER, secrets.toWorkspace)
 }
 `;
 
@@ -180,7 +188,16 @@ export const createLimitFailoverSetupCode = ({ callbackExpr }: { callbackExpr: s
           event.decision = { retry: true, delay: 0 }
           return
         }
-        if (answer.action !== "use-credential" && answer.action !== "switch-model") return
+        if (answer.action !== "use-credential" && answer.action !== "switch-model") {
+          // The borrowed account ran out too and nothing is left to move to. Requests go back to the account the user
+          // made active, and this one goes out on it once more, so the turn ends with that account's own error.
+          // A short throttle is not running out: the borrow stays, and OpenCode retries it on the same account.
+          if (borrowed && answer.exhausted) {
+            borrowedAccounts.delete(providerID)
+            if (!event.decision?.retry) event.decision = { retry: true, delay: 0 }
+          }
+          return
+        }
         // The server announces a move only once it happened, and holds account
         // writes until it hears the outcome, so it hears it either way.
         const settle = (applied, borrowed = false) => fetch(target.url + "/settle", {
@@ -387,7 +404,7 @@ export const createLimitFailoverRuntime = ({
       });
       return { action: 'switch-model', model: fallback, ticket };
     }
-    return { action: 'none' };
+    return { action: 'none', exhausted: true };
   };
 
   const settle = (ticketID: string, applied: boolean, borrowed = false) => {

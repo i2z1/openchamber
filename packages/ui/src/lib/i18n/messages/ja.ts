@@ -1,6 +1,7 @@
 import type { I18nKey } from './en';
 import { settingsDict } from './ja.settings';
 import { linearIssuePickerI18n } from './linear-issue-picker.i18n';
+import { machineWorkI18n } from './machine-work.i18n';
 import { referencePickerI18n } from './reference-picker.i18n';
 import { repositoryDiscussionsI18n } from './repository-discussions.i18n';
 import { sessionMenuHintsI18n } from './session-menu-hints.i18n';
@@ -11,17 +12,22 @@ import { pluginPanelI18n } from './plugin-panel.i18n';
 import { surfacePanelI18n } from './surface-panel.i18n';
 import { fileArtifactsI18n } from './file-artifacts.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
+import { fileDownloadsI18n } from './file-downloads.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
 import { htmlRenderI18n } from './html-render.i18n';
+import { mcpAppsI18n } from './mcp-apps.i18n';
 import { browserAuthI18n } from './browser-auth.i18n';
+import { accountLoginI18n } from './account-login.i18n';
 import { documentToolbarI18n } from './document-toolbar.i18n';
 import { uiBlocksI18n } from './ui-blocks.i18n';
-import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n';
+import { updateDialogCanaryI18n } from './update-dialog-canary.i18n'; import { updateIdleI18n } from './update-idle.i18n'; import { connectLinkHeadersI18n } from './connect-link-headers.i18n'; import { machineUpdateI18n } from './machine-update.i18n';
 import { aboutReleaseNotesI18n } from './about-release-notes.i18n';
 import { themePackageI18n } from './theme-package.i18n';
 import { connectionUnavailableI18n } from './connection-unavailable.i18n';
+import { partLoadFailedI18n } from './part-load-failed.i18n';
 import { updateCheckErrorsI18n } from './update-check-errors.i18n';
 import { secretRequestI18n } from './secret-request.i18n';
+import { folderGoneI18n } from './folder-gone.i18n';
 import { questionsInChatI18n } from './questions-in-chat.i18n';
 import { sessionNoticesI18n } from './session-notices.i18n';
 import { settingsHintsI18n } from './settings-hints.i18n';
@@ -30,13 +36,17 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
+import { workStatusAccountsI18n } from './work-status-accounts.i18n';
 import { compactionSettingsI18n } from './compaction-settings.i18n';
+import { usageAccountSourceI18n } from './usage-account-source.i18n';
 import { heapSnapshotI18n } from './heap-snapshot.i18n';
 import { consoleBudgetsI18n } from './console-budgets.i18n';
 import { imageToolI18n } from './image-tool.i18n';
 import { sharePagesI18n } from './share-pages.i18n';
 import { receivedPagesI18n } from './received-pages.i18n';
+import { accountPagesI18n } from './account-pages.i18n';
 import { memoryDreamingI18n } from './memory-dreaming.i18n';
 import { usageToolI18n } from './usage-tool.i18n';
 import { externalOpenCodePluginI18n } from './external-opencode-plugin.i18n';
@@ -47,12 +57,18 @@ import { opencodeToolOutputI18n } from './opencode-tool-output.i18n';
 import { agentStatusI18n } from './agent-status.i18n';
 import { androidWidgetsI18n } from './android-widgets.i18n';
 import { selectionApprovalI18n } from './selection-approval.i18n';
+import { pendingSteerI18n } from './pending-steer.i18n';
 import { snippetsI18n } from './snippets.i18n';
 import { sidebarWorkI18n } from './sidebar-work.i18n';
+import { machinesInWindowI18n } from './machines-in-window.i18n';
+import { machineDelegationI18n } from './machine-delegation.i18n';
+import { machineSatellitesI18n } from './machine-satellites.i18n';
+import { machinesUnifiedI18n } from './machines-unified.i18n';
 import { sidebarSectionsI18n } from './sidebar-sections.i18n';
 import { worktreeArchiveI18n } from './worktree-archive.i18n';
 import { operatorChildrenI18n } from './operator-children.i18n';
 import { leadI18n } from './lead.i18n';
+import { syncedItemsI18n } from './synced-items.i18n';
 import { omniSearchI18n } from './omni-search.i18n';
 import { overviewI18n } from './overview.i18n';
 import { isolatedSpacesI18n } from './isolated-spaces.i18n';
@@ -63,6 +79,7 @@ import { changeReviewI18n } from './change-review.i18n';
 import { projectActionsI18n } from './project-actions.i18n';
 import { gitIdentityEditorI18n } from './git-identity-editor.i18n';
 import { environmentI18n } from './environment.i18n';
+import { projectRepositoryI18n } from './project-repository.i18n';
 import { providersI18n } from './providers.i18n';
 import { mcpGridI18n } from './mcp-grid.i18n';
 import { pluginsGridI18n } from './plugins-grid.i18n';
@@ -71,6 +88,7 @@ import { diffFindI18n } from './diff-find.i18n';
 import { diffReviewedI18n } from './diff-reviewed.i18n';
 import { gitRepositoriesI18n } from './git-repositories.i18n';
 import { contextWindowI18n } from './context-window.i18n';
+import { usageHistoryI18n } from './usage-history.i18n';
 import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
@@ -93,6 +111,12 @@ import { tooltipsPanelI18n } from './tooltips-panel.i18n';
 import { tooltipsChatI18n } from './tooltips-chat.i18n';
 
 export const dict: Record<I18nKey, string> = {
+  'agents.builtin.build': '開発',
+  'agents.builtin.plan': '計画',
+  'agents.builtin.general': '汎用',
+  'agents.builtin.explore': '探索',
+  'settings.appearance.font.system': 'システムフォント',
+  'settings.appearance.font.systemMono': 'システム等幅フォント',
   'quota.family.zen': 'Zen モデル',
   'quota.value.requests': 'リクエスト数: {count}',
   'quota.value.spent': '{spent} 使用済み',
@@ -152,6 +176,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.projectAction.active': 'プロジェクトアクション実行中',
   ...settingsDict,
   ...selectionApprovalI18n.ja,
+  ...pendingSteerI18n.ja,
   'gitView.operation.title': 'Git 操作',
   'gitView.operation.recovery.storage': 'OpenChamber はここで Git 転送の状態を保存できません。サイトのストレージを許可して再読み込みしてください。それまで push と pull は一時停止します。',
   'gitView.operation.recovery.capacity': '未完了の Git 転送が多すぎます。新しく始める前に下のものを確認してください。',
@@ -214,6 +239,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.publish.cancelled': 'push をキャンセルしました。何も送信していません。',
   'gitView.publish.succeeded': 'push しました',
   ...linearIssuePickerI18n.ja,
+  ...machineWorkI18n.ja,
   ...referencePickerI18n.ja,
   ...repositoryDiscussionsI18n.ja,
   ...sessionMenuHintsI18n.ja,
@@ -224,17 +250,22 @@ export const dict: Record<I18nKey, string> = {
   ...surfacePanelI18n.ja,
   ...fileArtifactsI18n.ja,
   ...fileContentSearchI18n.ja,
+  ...fileDownloadsI18n.ja,
   ...fileEditorAidsI18n.ja,
   ...htmlRenderI18n.ja,
+  ...mcpAppsI18n.ja,
   ...browserAuthI18n.ja,
+  ...accountLoginI18n.ja,
   ...documentToolbarI18n.ja,
   ...uiBlocksI18n.ja,
-  ...updateDialogCanaryI18n.ja, ...updateIdleI18n.ja,
+  ...updateDialogCanaryI18n.ja, ...updateIdleI18n.ja, ...connectLinkHeadersI18n.ja, ...machineUpdateI18n.ja,
   ...aboutReleaseNotesI18n.ja,
   ...themePackageI18n.ja,
   ...connectionUnavailableI18n.ja,
+  ...partLoadFailedI18n.ja,
   ...updateCheckErrorsI18n.ja,
   ...secretRequestI18n.ja,
+  ...folderGoneI18n.ja,
   ...questionsInChatI18n.ja,
   ...sessionNoticesI18n.ja,
   ...settingsHintsI18n.ja,
@@ -243,13 +274,17 @@ export const dict: Record<I18nKey, string> = {
   ...sessionWarmingI18n.ja,
   ...sessionCostI18n.ja,
   ...connectionHeartbeatI18n.ja,
+  ...machineUsageI18n.ja,
   ...openCodeProxyI18n.ja,
+  ...workStatusAccountsI18n.ja,
   ...compactionSettingsI18n.ja,
+  ...usageAccountSourceI18n.ja,
   ...heapSnapshotI18n.ja,
   ...consoleBudgetsI18n.ja,
   ...imageToolI18n.ja,
   ...sharePagesI18n.ja,
   ...receivedPagesI18n.ja,
+  ...accountPagesI18n.ja,
   ...memoryDreamingI18n.ja,
   ...usageToolI18n.ja,
   ...externalOpenCodePluginI18n.ja,
@@ -261,10 +296,15 @@ export const dict: Record<I18nKey, string> = {
   ...androidWidgetsI18n.ja,
   ...snippetsI18n.ja,
   ...sidebarWorkI18n.ja,
+  ...machinesInWindowI18n.ja,
+  ...machineDelegationI18n.ja,
+  ...machineSatellitesI18n.ja,
+  ...machinesUnifiedI18n.ja,
   ...sidebarSectionsI18n.ja,
   ...worktreeArchiveI18n.ja,
   ...operatorChildrenI18n.ja,
   ...leadI18n.ja,
+  ...syncedItemsI18n.ja,
   ...omniSearchI18n.ja,
   ...overviewI18n.ja,
   ...isolatedSpacesI18n.ja,
@@ -275,6 +315,7 @@ export const dict: Record<I18nKey, string> = {
   ...projectActionsI18n.ja,
   ...gitIdentityEditorI18n.ja,
   ...environmentI18n.ja,
+  ...projectRepositoryI18n.ja,
   ...providersI18n.ja,
   ...mcpGridI18n.ja,
   ...pluginsGridI18n.ja,
@@ -283,6 +324,7 @@ export const dict: Record<I18nKey, string> = {
   ...diffReviewedI18n['ja'],
   ...gitRepositoriesI18n['ja'],
   ...contextWindowI18n['ja'],
+  ...usageHistoryI18n['ja'],
   ...markdownOutlineI18n['ja'],
   ...markdownGithubI18n['ja'],
   ...autocompleteScopeI18n['ja'],
@@ -358,7 +400,9 @@ export const dict: Record<I18nKey, string> = {
   'common.language.turkish': 'トルコ語',
   'common.language.arabic': 'アラビア語',
   'common.language.hebrew': 'ヘブライ語',
+  'common.language.italian': 'イタリア語',
   'common.language.dutch': 'オランダ語',
+  'common.language.galician': 'ガリシア語',
   'common.revealPath.finder': 'Finderで表示',
   'common.revealPath.fileExplorer': 'エクスプローラーで開く',
   'common.revealPath.fileManager': 'ファイルマネージャーで開く',
@@ -377,12 +421,12 @@ export const dict: Record<I18nKey, string> = {
   'mobile.nav.aria': 'モバイルナビゲーション',
   'mobile.nav.changes': '変更',
   'mobile.nav.settings': '設定',
-  'mobile.menu.instances': 'インスタンス',
+  'mobile.menu.instances': 'マシン',
   'mobile.connect.welcome.description': 'サーバー URL を追加するか、ペアリング QR コードをスキャンしてモバイルアプリを使い始めましょう。',
   'mobile.connect.url.label': 'サーバー URL',
   'mobile.connect.url.placeholder': 'http://192.168.1.74:2606',
   'mobile.connect.scanQr': 'QR コードをスキャン',
-  'mobile.connect.welcome.scanHint': 'コンピュータで「デバイスを追加」を開いてQRコードを表示し、ここでスキャンしてください。',
+  'mobile.connect.welcome.scanHint': 'コンピューターで「{computer}」を開き、「{phone}」を選択します。QRコードを作成して、ここでスキャンしてください。',
   'mobile.connect.advanced': '詳細設定',
   'mobile.connect.manual.toggle': 'アドレスで接続',
   'mobile.connect.token.label': 'クライアントトークン',
@@ -393,14 +437,13 @@ export const dict: Record<I18nKey, string> = {
   'mobile.connect.notice.unreachable': '{label}に接続できませんでした。サーバーが起動しているか確認してください。',
   'mobile.connect.notice.relayLimit': "Relay が {label} への接続を拒否しました。デバイスまたは再接続が多すぎます。別のデバイスで OpenChamber を閉じるか 1 分待ってから、{label} をタップしてもう一度お試しください。",
   'mobile.connect.notice.authExpired': '{label}へのアクセスは期限切れか取り消されました。再度サインインしてください。',
-  'mobile.connect.recovery.description': '保存済みサーバーに接続できませんでした。サーバーが起動しているか確認するか、別のインスタンスを選んでください。',
+  'mobile.connect.recovery.description': '保存済みサーバーに接続できませんでした。サーバーが起動しているか確認するか、別のマシンを選んでください。',
   'mobile.connect.password.label': 'パスワード',
   'mobile.connect.password.placeholder': 'OpenChamber のパスワード',
   'mobile.connect.unlockButton': 'ロックを解除して接続',
   'mobile.connect.cancelPassword': '別のサーバーを使用',
   'mobile.connect.firstRun.title': 'エージェントを、どこからでも。',
   'mobile.connect.firstRun.description': 'コンピューターで動作中の OpenChamber に接続します。',
-  'mobile.connect.firstRun.scanHint': '「デバイスを追加」から',
   'mobile.connect.firstRun.addressHint': 'URL とトークン',
   'mobile.connect.lastConnected': '前回の接続先',
   'mobile.connect.saved.other': 'その他',
@@ -417,12 +460,12 @@ export const dict: Record<I18nKey, string> = {
   'mobile.connect.scan.permissionDenied': 'カメラへのアクセスがオフになっています。QR コードを読み取るには設定で有効にしてください。',
   'mobile.connect.scan.invalid': 'その QR コードは OpenChamber の接続コードではありません。',
   'mobile.connect.scan.failed': 'その QR コードを読み取れませんでした。もう一度試すか、URL を手動で入力してください。',
-  'mobile.instances.addTitle': 'インスタンスを追加',
+  'mobile.instances.addTitle': 'マシンを追加',
   'mobile.instances.addManual': 'アドレスで追加',
-  'mobile.instances.editTitle': 'インスタンスを編集',
+  'mobile.instances.editTitle': 'マシンを編集',
   'mobile.instances.label.label': '名前',
   'mobile.instances.label.placeholder': '表示名（任意）',
-  'mobile.instances.saveNew': 'インスタンスを保存',
+  'mobile.instances.saveNew': 'マシンを保存',
   'mobile.instances.status.connectedDirect': '接続中 · ローカルネットワーク',
   'mobile.instances.status.connectedRelay': '接続中 · プライベートリレー',
   'mobile.instances.saveEdit': '変更を保存',
@@ -539,7 +582,7 @@ export const dict: Record<I18nKey, string> = {
   'layout.rightSidebar.git': 'Git',
   'layout.rightSidebar.files': 'ファイル',
   'layout.rightSidebar.context': 'コンテキスト',
-  'layout.services.instance': 'インスタンス',
+  'layout.services.instance': 'マシン',
   'layout.services.usage': '使用量',
   'sessions.sidebar.header.actions.closeSessions': 'セッションを閉じる',
   'sessions.sidebar.header.actions.addProject': 'プロジェクトを追加',
@@ -980,6 +1023,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.group.issue.status.open': 'Issue公開中',
   'sessions.sidebar.group.issue.status.completed': '完了',
   'sessions.sidebar.group.issue.status.notPlanned': '対応予定なし',
+  'sessions.sidebar.group.issue.status.duplicate': '重複',
   'sessions.sidebar.group.pr.status.draft': '下書きPR',
   'sessions.sidebar.group.mr.status.draft': '下書きMR',
   'sessions.sidebar.group.pr.status.closed': 'クローズ',
@@ -1977,6 +2021,7 @@ export const dict: Record<I18nKey, string> = {
   'planView.actions.implement': '実装',
   'planView.actions.sendToNewSession': '新しいセッションに送信',
   'planView.actions.sendToNewWorktreeSession': '新しいワークツリーセッションに送信',
+  'planView.actions.runOnSeveralModels': '複数のモデルで実行',
   'planView.actions.copyPlanContents': '計画内容をコピー',
   'planView.state.loading': '読み込み中...',
   'diffView.binary.unavailable': 'このファイルの内容は表示できません。',
@@ -2120,7 +2165,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.extensionWait.actions.stop': '待機を停止',
   'chat.extensionWait.toast.stopFailed': '待機を停止するためにサーバーに接続できませんでした。もう一度お試しください。',
   'chat.draftDirtyNotice.tooltip': 'このブランチにはコミットされていない変更があります。\n新しいセッションの変更と競合する可能性があります。先にコミットするか、別のワークツリーを使うとよいかもしれません。',
-  'chat.draftDirtyNotice.indicatorAria': 'このディレクトリに未コミットの変更があります',
+  'chat.draftDirtyNotice.label': '未コミットの変更',
+  'chat.draftDirtyNotice.shortLabel': '未コミット',
   'rightSidebar.contextNotesTodo.plan.defaultTitle': '計画',
   'rightSidebar.contextNotesTodo.empty.selectProject': 'プロジェクトを選択してメモとTODOを追加します。',
   'rightSidebar.contextNotesTodo.notes.placeholder': 'コンテキスト、リマインダー、リンクを記録',
@@ -2209,7 +2255,7 @@ export const dict: Record<I18nKey, string> = {
   'inlineComment.actions.deleteComment': 'コメントを削除',
   'inlineComment.toast.selectSessionToSave': 'コメントを保存するセッションを選択してください',
   'inlineComment.toast.noRoom': 'コメントを保存できませんでした。未送信のコメントが使用可能な容量を使い切っています。このセッションまたは別のセッションでいくつか送信または削除してから、もう一度お試しください。',
-  'header.services.openWithCurrent': 'インスタンス、使用量、MCPを開く（現在: {current}）',
+  'header.services.openWithCurrent': 'マシン、使用量、MCPを開く（現在: {current}）',
   'header.services.open': 'サービス、使用量、MCPを開く',
   'header.services.title': 'サービス',
   'header.services.viewAria': 'サービスを表示',
@@ -2219,11 +2265,11 @@ export const dict: Record<I18nKey, string> = {
   'header.services.noRateLimits': 'レート制限は利用できません。',
   'header.services.noRateLimitsReported': 'レート制限は報告されていません。',
   'header.services.usageRefreshFailedStale': '以前に取得した使用状況を表示しています。更新に失敗しました: {error}',
-  'header.services.remoteUpdate.title': 'リモートインスタンスの更新',
+  'header.services.remoteUpdate.title': 'マシンの更新',
   'header.services.remoteUpdate.checking': '更新を確認中...',
-  'header.services.remoteUpdate.upToDate': 'このインスタンスは最新です。',
-  'header.services.remoteUpdate.available': 'バージョン{version}がこのインスタンスで利用可能です。',
-  'header.services.remoteUpdate.error': 'リモートインスタンスの更新確認に失敗しました',
+  'header.services.remoteUpdate.upToDate': 'このマシンは最新です。',
+  'header.services.remoteUpdate.available': 'バージョン{version}がこのマシンで利用可能です。',
+  'header.services.remoteUpdate.error': 'マシンの更新確認に失敗しました',
   'header.services.remoteUpdate.actions.open': '更新',
   'header.services.used': '使用済み',
   'header.services.remaining': '残り',
@@ -2252,6 +2298,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.goal.dialog.evaluationModelLabel': '評価モデル',
   'chat.goal.status.active': '進行中',
   'chat.goal.status.evaluating': '評価中…',
+  'chat.goal.status.waitingForSubagents': 'サブエージェントを待機中…',
   'chat.goal.status.paused': '一時停止',
   'chat.goal.status.blocked': 'ブロック',
   'chat.goal.status.budgetLimited': '予算上限に到達',
@@ -2559,6 +2606,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.promptNavigator.aria': 'プロンプトナビゲーション',
   'chat.promptNavigator.currentPrompt': '現在のプロンプト',
   'chat.promptNavigator.loadMore': 'さらにプロンプトを読み込む',
+  'chat.promptNavigator.searchPlaceholder': 'プロンプトを検索...',
+  'chat.promptNavigator.emptySearch': '一致するプロンプトはありません',
   'chat.timeline.relative.justNow': 'たった今',
   'chat.timeline.relative.minutesAgo': '{count}分前',
   'chat.timeline.relative.hoursAgo': '{count}時間前',
@@ -2718,7 +2767,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.textSelection.toast.addToNotesFailed': 'メモへの追加に失敗しました',
   'chat.textSelection.toast.addToNotesSuccess': '選択テキストをメモに追加しました',
   'chat.textSelection.toast.addToNotesSummaryFailed': '選択範囲を要約できませんでした。選択テキストをメモに追加しました。',
-  'chat.textSelection.actions.addToInput': '引用',
   'chat.textSelection.actions.read': '読み上げ',
   'chat.textSelection.actions.stopReading': '停止',
   'chat.textSelection.actions.comment': 'コメント',
@@ -2730,7 +2778,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.textSelection.comment.save': 'コメントを保存',
   'chat.textSelection.comment.attachFailed': 'コメントを添付できませんでした。コメントを短くするか、他の添付コンテキストを削除してから、もう一度お試しください。',
   'chat.textSelection.actions.addToNotes': 'メモに追加',
-  'chat.textSelection.title.addToCurrentChat': '現在のチャットに追加',
   'chat.textSelection.title.saveInsightToNotes': '選択テキストをメモに保存',
   'chat.messageBody.actions.revertAria': 'このメッセージに戻す',
   'chat.messageBody.actions.revert': 'ここから元に戻す',
@@ -2768,7 +2815,6 @@ export const dict: Record<I18nKey, string> = {
   'chat.messageBody.actions.startNewSession': 'この回答から新しいセッションを開始',
   'chat.messageBody.actions.startNewMultiRun': 'この回答から新しいマルチランを開始',
   'chat.messageBody.actions.branchMenu': 'この回答から続ける',
-  'chat.messageBody.footer.reasoningTooltip': '推論: {effort}',
   'chat.messageBody.forkDialog.instructions.label': '指示',
   'chat.messageBody.forkDialog.instructions.placeholder': '新しいセッションの指示を追加…',
   'chat.messageBody.forkDialog.createWorktree': 'ワークツリーを作成',
@@ -2794,12 +2840,15 @@ export const dict: Record<I18nKey, string> = {
   'chat.messageBody.toast.generateImageFailed': '画像の生成に失敗しました',
   'chat.chatInput.actions.commands': 'コマンド',
   'chat.chatInput.actions.attachFiles': 'ファイルを添付',
+  'chat.chatInput.actions.takePhoto': '写真を撮る',
   'chat.chatInput.actions.addAttachment': '添付ファイルを追加',
   'chat.chatInput.actions.modelAgentSettings': 'モデルとエージェント設定',
   'chat.chatInput.actions.sendMessageAria': 'メッセージを送信',
   'chat.chatInput.actions.queueMessageAria': 'メッセージをキュー',
   'chat.chatInput.actions.stopGeneratingAria': '生成を停止',
   'chat.chatInput.placeholder.shell': 'シェルコマンドを入力...',
+  'chat.chatInput.agentStatus.nextMessage': '次のメッセージは {agent} に送られます',
+  'chat.chatInput.agentStatus.selected': '選択中のエージェント: {agent}',
   'chat.chatInput.placeholder.chat': '計画、構築、質問。@でメンション、$でスキル、/でコマンド',
   'chat.chatInput.placeholder.chatCompact': '計画、構築、質問',
   'chat.chatInput.placeholder.selectSession': 'セッションを選択または作成してチャットを開始',
@@ -2838,6 +2887,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.toast.skillLoadFailed': 'Skill "{skill}" を MCP サーバーから読み込めませんでした。設定でサーバーが接続されていることを確認してから、再送信してください。',
   'chat.chatInput.toast.noModelSelected': '送信する前にプロバイダーとモデルを選択してください。',
   'chat.chatInput.toast.clipboardAttachFailed': 'クリップボードからの画像添付に失敗しました',
+  'chat.chatInput.toast.photoAttachFailed': '写真を読み込めませんでした',
   'chat.chatInput.toast.clipboardTextAttachFailed': '貼り付けたテキストのファイル添付に失敗しました',
   'chat.chatInput.largeTextPaste.title': '大きなテキストを検出',
   'chat.chatInput.largeTextPaste.attach': 'ファイルとして添付',
@@ -2877,6 +2927,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.draftPicker.searchBranches': 'ブランチを検索...',
   'chat.chatInput.draftPicker.noProjectsFound': 'プロジェクトが見つかりません。',
   'chat.chatInput.draftPicker.addProject': 'プロジェクトを追加…',
+  'chat.chatInput.draftPicker.noBranchesFound': 'ブランチまたはワークツリーが見つかりません。',
   'chat.chatInput.worktrees': 'ワークツリー',
   'chat.chatInput.worktreeQuick': 'クイックワークツリー',
   'chat.chatInput.worktreeCustom': '新しいワークツリー…',
@@ -3191,9 +3242,9 @@ export const dict: Record<I18nKey, string> = {
   'openInApp.actions.refreshApps': 'アプリを更新',
   'openInApp.toast.pathCopied': 'パスをクリップボードにコピーしました',
   'openInApp.toast.sshOpenFailed': '{app} を開けませんでした。このコンピュータにインストールされているか確認してください。',
-  'openInApp.toast.sshInstanceChanged': '{app} が開く前に、このウィンドウは別のインスタンスに切り替わりました。もう一度お試しください。',
-  'openInApp.toast.sshSettingsMismatch': '{app} はこのインスタンスと同じ方法で接続できません。SSH コマンドで {settings} が指定されていますが、{app} はそれを読み取りません。~/.ssh/config のホストのエントリに移してください。',
-  'openInApp.toast.sshUnresolved': 'このインスタンスの SSH 設定を読み取れなかったため、{app} を開きませんでした。SSH コマンドを確認してください。',
+  'openInApp.toast.sshInstanceChanged': '{app} が開く前に、このウィンドウは別のマシンに切り替わりました。もう一度お試しください。',
+  'openInApp.toast.sshSettingsMismatch': '{app} はこのマシンと同じ方法で接続できません。SSH コマンドで {settings} が指定されていますが、{app} はそれを読み取りません。~/.ssh/config のホストのエントリに移してください。',
+  'openInApp.toast.sshUnresolved': 'このマシンの SSH 設定を読み取れなかったため、{app} を開きませんでした。SSH コマンドを確認してください。',
   'openInApp.toast.sshUnsupported': '{app} はこのプロジェクトを SSH で開けません。',
   'projectActions.actions.addActionAria': 'アクションを追加',
   'projectActions.actions.addAction': 'アクションを追加',
@@ -3274,7 +3325,7 @@ export const dict: Record<I18nKey, string> = {
   'sessionAuth.password.placeholder': 'パスワードを入力',
   'sessionAuth.toast.passkeyAdded': 'パスキーを追加しました',
   'sessionAuth.toast.passkeySetupCanceled': 'パスキー設定をキャンセルしました',
-  'desktopHostSwitcher.title': 'インスタンス',
+  'desktopHostSwitcher.title': 'マシン',
   'desktopHostSwitcher.description': 'ローカルとリモートのOpenChamberサーバーを切り替えます',
   'desktopHostSwitcher.header.current': '現在',
   'desktopHostSwitcher.header.default': 'デフォルト',
@@ -3290,7 +3341,7 @@ export const dict: Record<I18nKey, string> = {
   'desktopHostSwitcher.status.relayLimit': "Relay の上限に達しました",
   'desktopHostSwitcher.status.unknown': '不明',
   'desktopHostSwitcher.status.ping': ' · {ms}ms ping',
-  'desktopHostSwitcher.statusAria': 'インスタンスステータス',
+  'desktopHostSwitcher.statusAria': 'マシンステータス',
   'desktopHostSwitcher.sshPhase.ready': '準備完了',
   'desktopHostSwitcher.sshPhase.error': 'エラー',
   'desktopHostSwitcher.sshPhase.reconnecting': '再接続中',
@@ -3304,38 +3355,38 @@ export const dict: Record<I18nKey, string> = {
   'desktopHostSwitcher.sshPhase.startingServer': 'サーバーを起動中',
   'desktopHostSwitcher.sshPhase.forwardingPorts': 'ポート転送中',
   'desktopHostSwitcher.sshPhase.idle': '待機中',
-  'desktopHostSwitcher.ssh.needInstancesHint': 'SSHインスタンスが必要ですか？設定で管理してください。',
-  'desktopHostSwitcher.ssh.instanceFallback': 'SSHインスタンス',
+  'desktopHostSwitcher.ssh.needInstancesHint': 'SSH マシンが必要ですか？設定で管理してください。',
+  'desktopHostSwitcher.ssh.instanceFallback': 'SSH マシン',
   'desktopHostSwitcher.ssh.connectingTo': '{host}に接続中',
   'desktopHostSwitcher.actions.refresh': '更新',
-  'desktopHostSwitcher.actions.refreshInstancesAria': 'インスタンスを更新',
+  'desktopHostSwitcher.actions.refreshInstancesAria': 'マシンを更新',
   'desktopHostSwitcher.actions.remoteSsh': 'リモートSSH',
-  'desktopHostSwitcher.actions.instanceActionsAria': 'インスタンスアクション',
+  'desktopHostSwitcher.actions.instanceActionsAria': 'マシンアクション',
   'desktopHostSwitcher.actions.edit': '編集',
   'desktopHostSwitcher.actions.delete': '削除',
   'desktopHostSwitcher.actions.connect': '接続',
-  'desktopHostSwitcher.actions.defaultInstanceAria': 'デフォルトインスタンス',
+  'desktopHostSwitcher.actions.defaultInstanceAria': 'デフォルトマシン',
   'desktopHostSwitcher.actions.setAsDefaultAria': 'デフォルトに設定',
   'desktopHostSwitcher.actions.setAsDefault': 'デフォルトに設定',
   'desktopHostSwitcher.actions.openInNewWindowAria': '新しいウィンドウで開く',
   'desktopHostSwitcher.actions.openInNewWindow': '新しいウィンドウで開く',
-  'desktopHostSwitcher.actions.addInstance': 'インスタンスを追加',
+  'desktopHostSwitcher.actions.addInstance': 'マシンを追加',
   'desktopHostSwitcher.actions.cancel': 'キャンセル',
   'desktopHostSwitcher.actions.save': '保存',
   'desktopHostSwitcher.actions.add': '追加',
   'desktopHostSwitcher.actions.switchToLocal': 'ローカルに切り替え',
   'desktopHostSwitcher.actions.retry': '再試行',
-  'desktopHostSwitcher.actions.switchInstanceAria': 'インスタンスを切り替え',
-  'desktopHostSwitcher.actions.switchInstance': 'インスタンスを切り替え',
+  'desktopHostSwitcher.actions.switchInstanceAria': 'マシンを切り替え',
+  'desktopHostSwitcher.actions.switchInstance': 'マシンを切り替え',
   'desktopHostSwitcher.actions.switchToAria': '{instance}に切り替え',
   'desktopHostSwitcher.field.labelPlaceholder': 'ラベル',
   'desktopHostSwitcher.field.labelOptionalPlaceholder': 'ラベル（任意）',
   'desktopHostSwitcher.field.urlPlaceholder': 'https://host:port',
-  'desktopHostSwitcher.state.limitedOnPage': 'インスタンススイッチャーはこのページでは制限されています。ローカルを使用して復旧してください。',
+  'desktopHostSwitcher.state.limitedOnPage': 'マシンスイッチャーはこのページでは制限されています。ローカルを使用して復旧してください。',
   'desktopHostSwitcher.state.loading': '読み込み中...',
-  'desktopHostSwitcher.state.instanceUnreachable': 'インスタンスに到達できません',
-  'desktopHostSwitcher.edit.title': 'インスタンスを編集',
-  'desktopHostSwitcher.add.title': 'インスタンスを追加',
+  'desktopHostSwitcher.state.instanceUnreachable': 'マシンに接続できません',
+  'desktopHostSwitcher.edit.title': 'マシンを編集',
+  'desktopHostSwitcher.add.title': 'マシンを追加',
   'desktopHostSwitcher.error.failedToSave': '保存に失敗しました',
   'desktopHostSwitcher.error.failedToLoad': '読み込みに失敗しました',
   'desktopHostSwitcher.error.invalidUrl': '無効なURL（http/httpsである必要があります）',
@@ -3345,17 +3396,17 @@ export const dict: Record<I18nKey, string> = {
   'desktopHostSwitcher.error.failedToOpenNewWindow': '新しいウィンドウを開けませんでした',
   'desktopHostSwitcher.instance.local': 'ローカル',
   'tray.instance.local': 'ローカルの OpenChamber',
-  'tray.instance.fallback': 'インスタンス',
-  'desktopHostSwitcher.instance.fallback': 'インスタンス',
-  'desktopHostSwitcher.startup.title': 'デフォルトSSHインスタンスは利用できません',
+  'tray.instance.fallback': 'マシン',
+  'desktopHostSwitcher.instance.fallback': 'マシン',
+  'desktopHostSwitcher.startup.title': 'デフォルトSSH マシンは利用できません',
   'desktopHostSwitcher.startup.connectingTo': '{host}に接続中...',
-  'desktopHostSwitcher.startup.failed': 'デフォルトSSHインスタンスへの接続に失敗しました。',
-  'desktopHostSwitcher.toast.sshConnected': 'SSHインスタンス「{host}」に接続しました',
-  'desktopHostSwitcher.toast.sshFailedToConnect': 'SSHインスタンス「{host}」への接続に失敗しました',
-  'desktopHostSwitcher.toast.instanceUnreachable': 'インスタンス「{host}」に到達できません',
+  'desktopHostSwitcher.startup.failed': 'デフォルトSSH マシンへの接続に失敗しました。',
+  'desktopHostSwitcher.toast.sshConnected': 'SSH マシン「{host}」に接続しました',
+  'desktopHostSwitcher.toast.sshFailedToConnect': 'SSH マシン「{host}」への接続に失敗しました',
+  'desktopHostSwitcher.toast.instanceUnreachable': 'マシン「{host}」に接続できません',
   'desktopHostSwitcher.toast.relayLimit': "Relay が「{host}」への接続を拒否しました。デバイスまたは再接続が多すぎます。別のデバイスで OpenChamber を閉じるか 1 分待ってから、もう一度お試しください。",
   'relayConnection.limitReached.title': "Relay が接続を拒否しました",
-  'relayConnection.limitReached.description': "このインスタンスへのデバイスまたは再接続が多すぎます。別のデバイスで OpenChamber を閉じるか 1 分待ってから、もう一度お試しください。",
+  'relayConnection.limitReached.description': "このマシンへのデバイスまたは再接続が多すぎます。別のデバイスで OpenChamber を閉じるか 1 分待ってから、もう一度お試しください。",
   'relayConnection.limitReached.retry': "再試行",
   'miniChat.window.title': 'ミニチャット',
   'miniChat.header.newSession': '新しいセッション',
@@ -3483,7 +3534,7 @@ export const dict: Record<I18nKey, string> = {
   'onboarding.remoteConnection.actions.chooseDifferentServer': '別のサーバーを選択',
   'onboarding.remoteConnection.actions.useLocalInstead': '代わりにローカルを使用',
   'onboarding.remoteConnection.probe.authMessage': 'サーバーは認証を必要とします。接続は可能ですが、認証情報の提供が必要な場合があります。',
-  'onboarding.remoteConnection.probe.updateRecommendedMessage': 'このインスタンスは異なるバージョンのOpenChamberを実行しています。接続は可能ですが、正常に動作しない場合は両方のアプリを更新してください。',
+  'onboarding.remoteConnection.probe.updateRecommendedMessage': 'このマシンは異なるバージョンのOpenChamberを実行しています。接続は可能ですが、正常に動作しない場合は両方のアプリを更新してください。',
   'onboarding.remoteConnection.probe.incompatibleMessage': 'サーバーはOpenChamberを実行していますが、このアプリバージョンと互換性がありません。サーバーのOpenChamberを更新してから再試行してください。',
   'onboarding.remoteConnection.probe.wrongServiceMessage': 'サーバーは応答しましたが、OpenChamberを実行していません。アドレスがOpenChamberサーバーを指していることを確認してください。',
   'onboarding.remoteConnection.probe.unreachableMessage': 'サーバーに到達できません。ネットワーク接続を確認し、サーバーアドレスを確認してください。',
@@ -3555,6 +3606,8 @@ export const dict: Record<I18nKey, string> = {
   'updateDialog.status.waitingForServer': 'サーバーを待機中...',
   'updateDialog.status.autoReloadHint': '更新が完了すると自動的にページが再読み込みされます。',
   'updateDialog.fallback.updateViaTerminal': 'またはターミナルで更新:',
+  'updateDialog.fallback.runAsRoot': 'サーバーで root として実行:',
+  'updateDialog.error.npmPermissionDenied': '{directory} に書き込めません。',
   'updateDialog.desktopHostInstall': 'OpenChamber {version} が利用可能です。実行しているコンピューター上で更新してください。',
   'updateDialog.openCodeTooOld': 'OpenChamber {version} には OpenCode {required} が必要です。このサーバーは {current} です。先に OpenCode を更新してください。',
   'updateDialog.actions.copyCommand': 'コマンドをコピー',
@@ -3697,13 +3750,15 @@ export const dict: Record<I18nKey, string> = {
   'common.duration.secondsCompact': '{seconds}秒',
   'common.duration.minutesSecondsCompact': '{minutes}分{seconds}秒',
   'common.duration.hoursMinutesCompact': '{hours}時間{minutes}分',
+  'common.duration.daysHoursCompact': '{days}日{hours}時間',
   'contextFileOpen.failure.tooLarge': '{name} は大きすぎて開けません',
   'contextFileOpen.failure.tooLargeDetail': '{count} 行超 · {size}',
   'contextFileOpen.failure.tooLargeSize': '{limit} 超 · {size}',
   'contextFileOpen.failure.missing': '{name} が見つかりません',
   'contextFileOpen.failure.unreadable': '{name} を開けませんでした',
   'quota.window.5h': '5時間',
-  'quota.window.7d': '7日間制限',
+  'quota.reset.inDuration': '{duration}後',
+  'quota.reset.lessThanMinute': '1分未満',
   'quota.window.extraUsage': '追加利用',
   'quota.window.weekly': '毎週',
   'quota.window.daily': '日次',
@@ -3778,6 +3833,21 @@ export const dict: Record<I18nKey, string> = {
   'chat.workStatus.action.openMr': 'マージリクエストを開く',
   'chat.workStatus.action.openSubagent': '{name} を開く',
   'chat.workStatus.section.usage': '使用量',
+  'chat.workStatus.usage.limitReset.session': '利用可能な5時間リセット',
+  'chat.workStatus.usage.limitReset.weekly': '利用可能な週次リセット',
+  'chat.workStatus.usage.limitReset.model': '利用可能な {model} リセット',
+  'chat.workStatus.usage.limitReset.general': '利用可能な制限リセット',
+  'chat.workStatus.usage.limitReset.until': '{date} まで',
+  'chat.workStatus.usage.limitReset.use': '今すぐリセットを使う',
+  'chat.workStatus.usage.limitReset.confirm.title': '制限リセットを使いますか？',
+  'chat.workStatus.usage.limitReset.confirm.session': '{provider} が5時間制限をすぐに満タンに戻します。リセットを1回消費し、取り消せません。',
+  'chat.workStatus.usage.limitReset.confirm.weekly': '{provider} が週次制限をすぐに満タンに戻します。リセットを1回消費し、取り消せません。',
+  'chat.workStatus.usage.limitReset.confirm.model': '{provider} が {model} に使った週次使用量を戻します。リセットを1回消費し、取り消せません。',
+  'chat.workStatus.usage.limitReset.confirm.general': '{provider} が制限をすぐに満タンに戻します。リセットを1回消費し、取り消せません。',
+  'chat.workStatus.usage.limitReset.confirm.action': 'リセットを使う',
+  'chat.workStatus.usage.limitReset.used': '制限リセットを使いました',
+  'chat.workStatus.usage.limitReset.useFailed': '制限リセットを使えませんでした',
+  'chat.workStatus.usage.limitReset.unconfirmed': '制限リセットを確認できませんでした',
   'chat.workStatus.section.telemetry': 'ターンの統計',
   'chat.workStatus.telemetry.previousTurn': '前のターン',
   'chat.workStatus.telemetry.previousTurnRate': '前のターン · {rate}',
@@ -3851,7 +3921,7 @@ export const dict: Record<I18nKey, string> = {
   'header.workStatusPanel.show': '作業状況を表示',
   'chat.workStatus.mcp.authorizeOpenFailed': '認証ページを開けませんでした',
   'chat.workStatus.mcp.authorizeFailed': '認証に失敗しました',
-  'header.services.tooltip.currentInstance': '現在のインスタンス: {current}（{toggle}）',
+  'header.services.tooltip.currentInstance': '現在のマシン: {current}（{toggle}）',
   'header.workStatusPanel.showOverlay': 'チャットの上に作業状況を表示',
   'settings.mcp.page.connection.title': '接続方法',
   'settings.mcp.page.connection.description': '起動コマンド、またはホスト型サーバーのリンクを貼り付けます。',
@@ -4111,7 +4181,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.trustPaused.action': '確認して信頼',
   'chat.worktreeSetup.running': 'worktree を準備中: プロジェクトのセットアップコマンドを実行しています…',
   'chat.draft.creatingSession': 'セッションを作成中…',
-  'desktopHostSwitcher.startup.fellBackToLocal': '接続を開けなかったため、OpenChamber は Local で起動しました。到達できるようになったら、インスタンス切り替えから接続してください。',
+  'desktopHostSwitcher.startup.fellBackToLocal': '接続を開けなかったため、OpenChamber は Local で起動しました。到達できるようになったら、マシン切り替えから接続してください。',
   'desktopSafeStart.title': 'OpenChamber が繰り返しクラッシュしました',
   'desktopSafeStart.description': 'パネルを閉じ、フォルダを折りたたみました。',
   'chat.chatInput.contextPreview.cancelEdit': '編集をキャンセル',

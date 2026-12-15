@@ -1,14 +1,16 @@
-name: Web bundle (fork build)
+name: Fork packages (web, arch, android)
 
-# Fork-only: build the `@openchamber/web` npm tarball from this branch and put
-# it on this fork's rolling `fork-builds` pre-release (and on the run's
-# artifacts), so a server can install it with `npm install -g <tarball-url>`.
-# Same steps as the upstream Canary npm publish (bun install, web build,
-# `bun pm pack` with `workspace:*` rewritten, packed-install check), minus the
-# npm publish, which needs secrets a fork does not have. The version orders
-# above the latest upstream release (patch + 1 with a `fork` prerelease tag),
-# the way Canary orders above Stable, so update checks treat this build as
-# newer than the release it is based on.
+# Fork-only: from `main`, build the `@openchamber/web` npm tarball, the Arch
+# package for the pacman repository and the Android debug APK, and put them on
+# this fork's rolling `fork-builds` pre-release (and on the run's artifacts),
+# so a server can install the web bundle with `npm install -g <tarball-url>`
+# and a phone opens the APK link. Same build steps as the upstream Canary npm
+# publish (bun install, web build, `bun pm pack` with `workspace:*` rewritten,
+# packed-install check), minus the npm publish, which needs secrets a fork
+# does not have. The version orders above the latest upstream release (patch +
+# 1 with a `fork` prerelease tag), the way Canary orders above Stable, so
+# update checks treat this build as newer than the release it is based on.
+# `fork-checks.yml` runs first; a red check builds nothing.
 
 on:
   push:
@@ -24,7 +26,12 @@ permissions:
   contents: write
 
 jobs:
+  checks:
+    name: Type-check, lint, dead code, tests
+    uses: ./.github/workflows/fork-checks.yml
+
   build:
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,14 +46,6 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
-
-      # The walkthrough picker offers exactly the locales the interface ships,
-      # and the server turns each into the prompt's prose language: the two
-      # lists must agree, or a language is offered that quietly comes back in
-      # English. This is the invariant `ru` was added to on both sides.
-      - name: Walkthrough language parity
-        working-directory: packages/web
-        run: bun x vitest run server/lib/walkthrough/languages.test.js
 
       - name: Set the fork version
         env:
@@ -168,3 +167,96 @@ jobs:
           git commit -qm "openchamber-fork ${PKGVER:-?}"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" pkgrepo
           echo "pacman Server line: https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/pkgrepo/x86_64"
+
+  # Android debug APK of this fork's web UI, bundled by Capacitor. Signed with
+  # ANDROID_DEBUG_KEYSTORE_BASE64 when the secret is set, so one build installs
+  # over the previous one; without the secret each build gets a fresh debug
+  # key and the phone needs an uninstall per update. The applicationId is
+  # com.openchamber.app, the official app's id: a fork build replaces it, and
+  # the official app has to be uninstalled once, because the signatures differ.
+  android:
+    name: Android debug APK
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Stable debug signing key
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+          else
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android \
+              -keypass android -alias androiddebugkey -keyalg RSA -validity 10950 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Set the fork version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          NEXT=$(node -p "const [a, b, c] = require('./packages/web/package.json').version.split('.').map(Number); [a, b, c + 1].join('.')")
+          VERSION="${NEXT}-fork.$(date -u +%Y%m%d).${RUN_NUMBER}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "APK_NAME=openchamber-android-${VERSION}.apk" >> "$GITHUB_ENV"
+
+      - name: Build Android debug APK
+        env:
+          OPENCHAMBER_ANDROID_VERSION_CODE: ${{ github.run_number }}
+          OPENCHAMBER_ANDROID_VERSION_NAME: ${{ env.VERSION }}
+        run: |
+          # repo.maven.apache.org intermittently answers 429 to shared runner
+          # IPs; a retry on the next attempt usually resolves it.
+          set -euo pipefail
+          attempt=0
+          until bun run mobile:build:android:debug; do
+            attempt=$((attempt + 1))
+            if [ "$attempt" -ge 3 ]; then exit 1; fi
+            echo "::warning::Gradle build failed (attempt $attempt), retrying in 60s"
+            sleep 60
+          done
+          cp packages/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+
+      - name: Upload the APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openchamber-android-debug-apk
+          path: ${{ env.APK_NAME }}
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Attach the APK to the fork-builds release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! gh release view fork-builds >/dev/null 2>&1; then
+            gh release create fork-builds --prerelease --latest=false \
+              --title "Fork builds" \
+              --notes "Rolling pre-release of this fork's @openchamber/web bundle and Android APK. Install on a server with: npm install -g <tarball-url>. Install the APK on a phone by opening its download link." 2>/dev/null || true
+          fi
+          gh release upload fork-builds "$APK_NAME" --clobber
+          echo "APK: $(gh release view fork-builds --json assets --jq '.assets[] | select(.name | startswith("openchamber-android-")) | .browser_download_url' | tail -1)"

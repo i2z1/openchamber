@@ -12,7 +12,7 @@ import { prepareManagedOpenCodeEnv } from './managed-opencode-env.js';
 import { overlayEnvironment } from '../environment/variables.js';
 import { recordStartupPerformance } from '../diagnostics/startup-performance.js';
 import { topUpV1Migration } from './v1-migration-topup.js';
-import { attachSharedService, restoreSharedServiceState, type SharedOpenCodeServiceConnector } from './shared-service.js';
+import { attachSupportedSharedService, restoreSharedServiceState, type SharedOpenCodeServiceConnector } from './shared-service.js';
 import { serverDiagnosticJournal } from '../diagnostics/server-journal.js';
 import { stopWindowsProcessesListeningOnPort } from './windows-port-processes.js';
 import type { OpenCodeHealthFailure, OpenCodeHealthResult, OpenCodeHealthProbeResult } from './health-contract.js';
@@ -20,13 +20,14 @@ import type { ChildProcess } from 'node:child_process';
 import type { Application } from '../shared/http-contracts.js';
 import type { DiagnosticJournal } from '../diagnostics/contracts.js';
 import type { EnvironmentVariables, ProcessEnvironment } from '../environment/variables.js';
-import type { ManagedOpenCodeLaunchSpec, OpenCodeLaunchDiagnostics } from './launch-contract.js';
+import { describeOpenCodeLaunch, type ManagedOpenCodeLaunch, type ManagedOpenCodeLaunchSpec, type OpenCodeLaunchDiagnostics } from './launch-contract.js';
 import { dropOverriddenProxyVariables, managedOpenCodeSpawnEnv, setActiveOpenCodeProxy } from './managed-proxy-env.js';
 
 export type { OpenCodeHealthFailure, OpenCodeHealthResult, OpenCodeHealthProbeResult } from './health-contract.js';
 export type { ManagedOpenCodeLaunchSpec, OpenCodeLaunchDiagnostics } from './launch-contract.js';
 
 export interface ManagedOpenCodeProcess {
+  readLaunch?: () => ManagedOpenCodeLaunch;
   url: string | null | undefined;
   pid: number | null;
   exitCode: number | null;
@@ -438,22 +439,9 @@ export const createOpenCodeLifecycleRuntime = (deps: OpenCodeLifecycleDependenci
     const args = [...prefixArgs, ...managedServeArgs(hostname, port)];
     if (launchWrapperType) console.log(`Launching OpenCode via ${launchWrapperType}: ${binary}`);
 
-    const pathValue = processEnv?.PATH ?? '';
-    const pathEntryCount = pathValue ? pathValue.split(process.platform === 'win32' ? ';' : ':').filter(Boolean).length : 0;
-    state.lastOpenCodeLaunchDiagnostics = {
-      launchedAt: new Date().toISOString(),
-      sourceBinary,
-      binary,
-      args,
-      cwd,
-      hostname,
-      port,
-      wrapperType: launchWrapperType,
-      pathEntryCount,
-      hasShellEnv: shellEnvKeysCount > 0,
-      shellEnvKeysCount,
-      proxy: spawnEnv.proxy,
-    };
+    state.lastOpenCodeLaunchDiagnostics = describeOpenCodeLaunch({
+      sourceBinary, binary, args, cwd, hostname, port, wrapperType: launchWrapperType, shellEnvKeysCount, proxy: spawnEnv.proxy,
+    }, processEnv);
     console.log('[OpenCode] Launching managed server', state.lastOpenCodeLaunchDiagnostics);
 
     const launchFingerprint = managedProcessRegistry?.supportsRecovery ? await managedLaunchFingerprint(binary, args).catch(() => null) : null;
@@ -516,7 +504,9 @@ export const createOpenCodeLifecycleRuntime = (deps: OpenCodeLifecycleDependenci
     });
 
     let closePromise: Promise<void> | null = null;
+    const launch = { binary, args: prefixArgs, cwd, env: spawnEnv.env };
     const serverProcess: ManagedOpenCodeProcess = {
+      readLaunch: () => launch,
       url: null,
       pid: child.pid || null,
       get exitCode() { return observedExitCode ?? child.exitCode; },
@@ -785,7 +775,7 @@ export const createOpenCodeLifecycleRuntime = (deps: OpenCodeLifecycleDependenci
     phaseStartedAt = performance.now();
 
     try {
-      const topUp = topUpV1SessionMigration({ env: inheritedEnv });
+      const topUp = await topUpV1SessionMigration({ env: inheritedEnv, launch: resolveManagedOpenCodeLaunchSpec(resolvedBinary) });
       if (topUp && topUp.status !== 'skipped') {
         console.log('[OpenCode] V1 session migration top-up:', topUp);
       }
@@ -946,11 +936,11 @@ export const createOpenCodeLifecycleRuntime = (deps: OpenCodeLifecycleDependenci
         await recoverOpenCodeAtStartup(false);
       }
 
-      const canUseSharedService = !env.ENV_SKIP_OPENCODE_START && !env.ENV_CONFIGURED_OPENCODE_HOST && !env.ENV_EFFECTIVE_PORT;
-      const wantSharedService = canUseSharedService && Boolean(await sharedService?.isEnabled());
-      if (wantSharedService && sharedService) { const replaced = await attachSharedService(sharedService, sharedServiceTarget(), { stopManaged: !state.isExternalOpenCode }); connectedViaSharedService = true; await runWhileStopped(); return replaced; }
+      const wantSharedService = !env.ENV_SKIP_OPENCODE_START && !env.ENV_CONFIGURED_OPENCODE_HOST && !env.ENV_EFFECTIVE_PORT && Boolean(await sharedService?.isEnabled());
+      const shared = wantSharedService && await attachSupportedSharedService(sharedService, sharedServiceTarget(), { stopManaged: !state.isExternalOpenCode });
+      if (shared) { connectedViaSharedService = true; await runWhileStopped(); return shared.replaced; }
 
-      const leavingShared = connectedViaSharedService && !wantSharedService;
+      const leavingShared = connectedViaSharedService;
       if (state.isExternalOpenCode && !leavingShared) {
         console.log('Re-probing external OpenCode server...');
         const probePort = state.openCodePort ?? env.ENV_EFFECTIVE_PORT ?? 4096;
@@ -1275,8 +1265,8 @@ export const createOpenCodeLifecycleRuntime = (deps: OpenCodeLifecycleDependenci
         diagnosticJournal.record('external unavailable');
         syncToHmrState();
         throw new UnsupportedOpenCodeVersionError(unsupportedExternalVersion);
-      } else if (preferSharedService && sharedService) {
-        await attachSharedService(sharedService, sharedServiceTarget()); connectedViaSharedService = true;
+      } else if (preferSharedService && await attachSupportedSharedService(sharedService, sharedServiceTarget())) {
+        connectedViaSharedService = true;
       } else {
         if (env.ENV_EFFECTIVE_PORT) {
           console.log(`Using OpenCode port from environment: ${env.ENV_EFFECTIVE_PORT}`);
@@ -1533,6 +1523,8 @@ export const createOpenCodeLifecycleRuntime = (deps: OpenCodeLifecycleDependenci
   return {
     isConnectedViaSharedService: () => connectedViaSharedService,
     getManagedOpenCodeProcessEnv: () => (state.isExternalOpenCode ? null : managedProcessEnv),
+    getManagedOpenCodeLaunch: () => (!state.isExternalOpenCode && state.isOpenCodeReady && !state.isShuttingDown
+      ? state.openCodeProcess?.readLaunch?.() ?? null : null),
     getDefaultOpenCodeDirectory: defaultDirectory.get,
     noteCurrentDirectory: defaultDirectory.note,
     getManagedOpenCodePreflight: async () => {

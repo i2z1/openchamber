@@ -2,7 +2,7 @@ import type { ModelJson } from './schema.js';
 
 export const DEFAULT_LANGUAGE = 'en';
 
-const LANGUAGE_NAMES = {
+const INTERFACE_LANGUAGE_NAMES = {
   en: 'English',
   de: 'German',
   fr: 'French',
@@ -18,8 +18,15 @@ const LANGUAGE_NAMES = {
   tr: 'Turkish',
   ar: 'Arabic',
   he: 'Hebrew',
-  ru: 'Russian',
+  it: 'Italian',
+  gl: 'Galician',
 };
+
+const EXTRA_LANGUAGE_NAMES = {
+  ru: 'Russian',
+} as const;
+
+const LANGUAGE_NAMES = { ...INTERFACE_LANGUAGE_NAMES, ...EXTRA_LANGUAGE_NAMES };
 
 const isLanguageTag = (value: unknown): value is string => typeof value === 'string';
 export type Language = keyof typeof LANGUAGE_NAMES;
@@ -45,4 +52,4 @@ export function languageName(language: Language) {
   return LANGUAGE_NAMES[language] ?? LANGUAGE_NAMES[DEFAULT_LANGUAGE];
 }
 
-export const __testing = { LANGUAGE_NAMES };
+export const __testing = { LANGUAGE_NAMES, EXTRA_LANGUAGE_NAMES, INTERFACE_LANGUAGE_NAMES };

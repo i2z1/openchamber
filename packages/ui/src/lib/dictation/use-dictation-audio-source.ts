@@ -1,5 +1,7 @@
-
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+
+import { audioCaptureConstraints } from '../audio-input-constraints';
+import { everyDelay } from '../timing/everyDelay';
 
 export interface DictationAudioSourceConfig {
     onPcmSegment: (base64Pcm: string) => void;
@@ -16,6 +18,10 @@ export interface DictationAudioSource {
 
 const OUTPUT_RATE = 16000;
 const CHUNK_SAMPLES = OUTPUT_RATE;
+
+const STALL_CHECK_MS = 200;
+const STALL_AFTER_MS = 600;
+const MAX_SESSION_RECOVERIES = 3;
 
 const getAudioContextCtor = (): typeof AudioContext | null => {
     if (typeof window === 'undefined') {
@@ -83,8 +89,9 @@ interface CaptureGraph {
     source: MediaStreamAudioSourceNode | null;
     processor: ScriptProcessorNode | null;
     gain: GainNode | null;
-    pending: Int16Array;
     started: boolean;
+    lastAudioAt: number;
+    watchdog: (() => void) | null;
 }
 
 const emptyGraph = (): CaptureGraph => ({
@@ -93,8 +100,9 @@ const emptyGraph = (): CaptureGraph => ({
     source: null,
     processor: null,
     gain: null,
-    pending: new Int16Array(0),
     started: false,
+    lastAudioAt: 0,
+    watchdog: null,
 });
 
 const safeDisconnect = (node: AudioNode | null): void => {
@@ -150,20 +158,45 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
     }, [config.onPcmSegment, config.onError]);
 
     const graphRef = useRef<CaptureGraph>(emptyGraph());
+    const pendingRef = useRef<Int16Array>(new Int16Array(0));
+    const userActiveRef = useRef(false);
+    const recoveringRef = useRef(false);
+    const recoveriesRef = useRef(0);
 
-    const start = useCallback(async (): Promise<boolean> => {
-        if (graphRef.current.started || graphRef.current.context) {
-            return false;
+    const teardownGraph = useCallback((graph: CaptureGraph) => {
+        graph.started = false;
+        if (graph.watchdog) {
+            graph.watchdog();
+            graph.watchdog = null;
         }
-
-        if (
-            typeof navigator === 'undefined' ||
-            !navigator.mediaDevices ||
-            typeof navigator.mediaDevices.getUserMedia !== 'function'
-        ) {
-            throw new Error('Microphone capture is not supported in this environment');
+        if (graph.processor) {
+            try {
+                graph.processor.onaudioprocess = null;
+            } catch {
+                // no-op
+            }
         }
+        safeDisconnect(graph.processor);
+        safeDisconnect(graph.source);
+        safeDisconnect(graph.gain);
+        stopTracks(graph.stream);
+        if (graph.context) {
+            void graph.context.close().catch(() => undefined);
+        }
+    }, []);
 
+    const recoverRef = useRef<(stalled: CaptureGraph) => void>(() => {});
+
+    const failCapture = useCallback((error: Error) => {
+        userActiveRef.current = false;
+        const graph = graphRef.current;
+        graphRef.current = emptyGraph();
+        teardownGraph(graph);
+        emitLevel(0);
+        onErrorRef.current?.(error);
+    }, [emitLevel, teardownGraph]);
+
+    const startOnce = useCallback(async (): Promise<'ok' | 'cancelled'> => {
         const AudioContextCtor = getAudioContextCtor();
         if (!AudioContextCtor) {
             throw new Error('AudioContext unavailable');
@@ -178,20 +211,16 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
                 ? context.resume().catch(() => undefined)
                 : Promise.resolve();
             const acquired = navigator.mediaDevices.getUserMedia({
-                audio: {
-                    channelCount: 1,
-                    noiseSuppression: true,
-                    echoCancellation: true,
-                    autoGainControl: true,
-                },
+                audio: audioCaptureConstraints(),
             }).then((stream) => {
                 graph.stream = stream;
                 return stream;
             });
             const [stream] = await Promise.all([acquired, resumed]);
-            if (graphRef.current !== graph) {
+            if (!userActiveRef.current || graphRef.current !== graph) {
                 stopTracks(stream);
-                return false;
+                void context.close().catch(() => undefined);
+                return 'cancelled';
             }
 
             const source = context.createMediaStreamSource(stream);
@@ -203,11 +232,13 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
             graph.processor = processor;
             graph.gain = gain;
             graph.started = true;
+            graph.lastAudioAt = Date.now();
 
             processor.onaudioprocess = (event) => {
                 if (!graph.started) {
                     return;
                 }
+                graph.lastAudioAt = Date.now();
                 const input = event.inputBuffer.getChannelData(0);
 
                 let sumSquares = 0;
@@ -218,58 +249,116 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
                 emitLevel(Math.min(1, Math.max(0, rms * 2)));
 
                 const next = resampleToPcm16(input, context.sampleRate, OUTPUT_RATE);
-                graph.pending = concatInt16(graph.pending, next);
+                pendingRef.current = concatInt16(pendingRef.current, next);
 
-                while (graph.pending.length >= CHUNK_SAMPLES) {
-                    const chunk = graph.pending.slice(0, CHUNK_SAMPLES);
-                    graph.pending = graph.pending.slice(CHUNK_SAMPLES);
+                while (pendingRef.current.length >= CHUNK_SAMPLES) {
+                    const chunk = pendingRef.current.slice(0, CHUNK_SAMPLES);
+                    pendingRef.current = pendingRef.current.slice(CHUNK_SAMPLES);
                     onPcmSegmentRef.current(int16ToBase64(chunk));
                 }
             };
 
+            for (const track of stream.getAudioTracks()) {
+                track.addEventListener('ended', () => {
+                    if (userActiveRef.current && graphRef.current === graph) {
+                        void recoverRef.current(graph);
+                    }
+                });
+            }
+
             source.connect(processor);
             processor.connect(gain);
             gain.connect(context.destination);
-            return true;
+
+            graph.watchdog = everyDelay(STALL_CHECK_MS, () => {
+                if (!userActiveRef.current || graphRef.current !== graph || !graph.started) {
+                    return;
+                }
+                if (typeof document !== 'undefined' && document.hidden) {
+                    return;
+                }
+                if (Date.now() - graph.lastAudioAt <= STALL_AFTER_MS) {
+                    return;
+                }
+                void recoverRef.current(graph);
+            });
+
+            return 'ok';
         } catch (error) {
+            const cancelled = !userActiveRef.current || graphRef.current !== graph;
             graph.started = false;
             stopTracks(graph.stream);
-            if (graphRef.current !== graph) {
-                return false;
+            if (graphRef.current === graph) {
+                graphRef.current = emptyGraph();
             }
-            graphRef.current = emptyGraph();
             void context.close().catch(() => undefined);
+            if (cancelled) {
+                return 'cancelled';
+            }
             throw error instanceof Error ? error : new Error(String(error));
         }
     }, [emitLevel]);
 
+    const recover = useCallback(async (stalled: CaptureGraph) => {
+        if (recoveringRef.current || !userActiveRef.current || graphRef.current !== stalled) {
+            return;
+        }
+        recoveringRef.current = true;
+        try {
+            recoveriesRef.current += 1;
+            if (recoveriesRef.current > MAX_SESSION_RECOVERIES) {
+                failCapture(new Error('Microphone capture keeps stalling'));
+                return;
+            }
+            graphRef.current = emptyGraph();
+            teardownGraph(stalled);
+            emitLevel(0);
+            await startOnce();
+        } catch (error) {
+            if (userActiveRef.current) {
+                failCapture(error instanceof Error ? error : new Error(String(error)));
+            }
+        } finally {
+            recoveringRef.current = false;
+        }
+    }, [emitLevel, failCapture, startOnce, teardownGraph]);
+
+    useEffect(() => {
+        recoverRef.current = recover;
+    }, [recover]);
+
+    const start = useCallback(async (): Promise<boolean> => {
+        if (graphRef.current.started || graphRef.current.context) {
+            return false;
+        }
+
+        if (
+            typeof navigator === 'undefined' ||
+            !navigator.mediaDevices ||
+            typeof navigator.mediaDevices.getUserMedia !== 'function'
+        ) {
+            throw new Error('Microphone capture is not supported in this environment');
+        }
+
+        userActiveRef.current = true;
+        recoveriesRef.current = 0;
+        pendingRef.current = new Int16Array(0);
+        const outcome = await startOnce();
+        return outcome === 'ok';
+    }, [startOnce]);
+
     const stop = useCallback(async () => {
         const graph = graphRef.current;
         graphRef.current = emptyGraph();
-        graph.started = false;
+        userActiveRef.current = false;
+        teardownGraph(graph);
         emitLevel(0);
-
-        if (graph.processor) {
-            try {
-                graph.processor.onaudioprocess = null;
-            } catch {
-                // no-op
-            }
-        }
-        safeDisconnect(graph.processor);
-        safeDisconnect(graph.source);
-        safeDisconnect(graph.gain);
-        stopTracks(graph.stream);
-        const pending = graph.pending;
-        graph.pending = new Int16Array(0);
+        const pending = pendingRef.current;
+        pendingRef.current = new Int16Array(0);
         if (pending.length > 0) {
             onPcmSegmentRef.current(int16ToBase64(pending));
         }
-
-        if (graph.context) {
-            void graph.context.close().catch(() => undefined);
-        }
-    }, [emitLevel]);
+    }, [emitLevel, teardownGraph]);
 
     useEffect(() => {
         return () => {

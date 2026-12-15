@@ -1,4 +1,7 @@
 import { GUEST_MICROPHONE_FRAME_MAX, HostRequestError } from '@openchamber/sdk';
+
+import { audioCaptureConstraints } from '../audio-input-constraints';
+import { everyDelay } from '../timing/everyDelay';
 import { create } from 'zustand';
 
 export const useGuestListeningStore = create<{ captureCountByGuest: Record<string, number> }>(() => ({
@@ -53,67 +56,132 @@ const captureError = (name: string): HostRequestError => {
   return new HostRequestError('HOST_REJECTED', 'The microphone could not start.');
 };
 
+const STALL_CHECK_MS = 250;
+const STALL_AFTER_MS = 600;
+const MAX_REBUILDS = 3;
+
+interface LiveGraph {
+  stream: MediaStream;
+  context: AudioContext;
+  source: MediaStreamAudioSourceNode;
+  processor: ScriptProcessorNode;
+  mute: GainNode;
+  lastAudioAt: number;
+  watchdog: (() => void) | null;
+}
+
 export const startGuestMicrophone = async ({ sampleRate, onSamples, onDeviceLost }: StartOptions): Promise<GuestMicrophoneCapture> => {
   if (!canCaptureGuestMicrophone()) {
     throw new HostRequestError('UNSUPPORTED', 'This app cannot capture the microphone.');
   }
-  let stream: MediaStream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-  } catch (error) {
-    throw captureError(error instanceof DOMException ? error.name : '');
-  }
-
-  let context: AudioContext;
-  try {
-    context = new AudioContext({ sampleRate });
-  } catch {
-    for (const track of stream.getTracks()) track.stop();
-    throw new HostRequestError('UNSUPPORTED', `Audio at ${sampleRate} Hz is not supported here.`);
-  }
-  const source = context.createMediaStreamSource(stream);
-  const processor = context.createScriptProcessor(BLOCK_SAMPLES, 1, 1);
-  const mute = context.createGain();
-  mute.gain.value = 0;
 
   let stopped = false;
+  let rebuilding = false;
+  let rebuilds = 0;
+  let graph: LiveGraph | null = null;
+
+  const teardown = (g: LiveGraph) => {
+    if (g.watchdog) {
+      g.watchdog();
+      g.watchdog = null;
+    }
+    g.processor.onaudioprocess = null;
+    g.source.disconnect();
+    g.processor.disconnect();
+    g.mute.disconnect();
+    for (const track of g.stream.getTracks()) track.stop();
+    void g.context.close().catch(() => undefined);
+  };
+
+  const build = async (): Promise<LiveGraph> => {
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: audioCaptureConstraints() });
+    } catch (error) {
+      throw captureError(error instanceof DOMException ? error.name : '');
+    }
+
+    let context: AudioContext;
+    try {
+      context = new AudioContext({ sampleRate });
+    } catch {
+      for (const track of stream.getTracks()) track.stop();
+      throw new HostRequestError('UNSUPPORTED', `Audio at ${sampleRate} Hz is not supported here.`);
+    }
+    const source = context.createMediaStreamSource(stream);
+    const processor = context.createScriptProcessor(BLOCK_SAMPLES, 1, 1);
+    const mute = context.createGain();
+    mute.gain.value = 0;
+
+    const g: LiveGraph = { stream, context, source, processor, mute, lastAudioAt: Date.now(), watchdog: null };
+
+    processor.onaudioprocess = (event) => {
+      if (stopped || graph !== g) return;
+      g.lastAudioAt = Date.now();
+      const input = event.inputBuffer.getChannelData(0);
+      onSamples(new Float32Array(input.subarray(0, GUEST_MICROPHONE_FRAME_MAX)));
+    };
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener('ended', () => {
+        if (stopped || graph !== g) return;
+        void rebuild(g);
+      });
+    }
+    source.connect(processor);
+    processor.connect(mute);
+    mute.connect(context.destination);
+    if (context.state === 'suspended') {
+      await Promise.race([
+        context.resume().catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, RESUME_WAIT_MS)),
+      ]);
+    }
+    if (context.state !== 'running') {
+      teardown(g);
+      throw new HostRequestError('HOST_REJECTED', 'Audio could not start. Open the microphone from a click.');
+    }
+
+    g.watchdog = everyDelay(STALL_CHECK_MS, () => {
+      if (stopped || graph !== g) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (Date.now() - g.lastAudioAt <= STALL_AFTER_MS) return;
+      void rebuild(g);
+    });
+    return g;
+  };
+
+  const rebuild = async (stalled: LiveGraph): Promise<void> => {
+    if (stopped || rebuilding || graph !== stalled) return;
+    rebuilding = true;
+    try {
+      rebuilds += 1;
+      if (rebuilds > MAX_REBUILDS) {
+        stopped = true;
+        teardown(stalled);
+        graph = null;
+        onDeviceLost();
+        return;
+      }
+      teardown(stalled);
+      graph = null;
+      graph = await build();
+    } catch {
+      stopped = true;
+      onDeviceLost();
+    } finally {
+      rebuilding = false;
+    }
+  };
+
+  graph = await build();
+
   const stop = () => {
     if (stopped) return;
     stopped = true;
-    processor.onaudioprocess = null;
-    source.disconnect();
-    processor.disconnect();
-    mute.disconnect();
-    for (const track of stream.getTracks()) track.stop();
-    void context.close().catch(() => undefined);
+    if (graph) {
+      teardown(graph);
+      graph = null;
+    }
   };
-
-  processor.onaudioprocess = (event) => {
-    if (stopped) return;
-    const input = event.inputBuffer.getChannelData(0);
-    onSamples(new Float32Array(input.subarray(0, GUEST_MICROPHONE_FRAME_MAX)));
-  };
-  for (const track of stream.getAudioTracks()) {
-    track.addEventListener('ended', () => {
-      if (stopped) return;
-      stop();
-      onDeviceLost();
-    });
-  }
-  source.connect(processor);
-  processor.connect(mute);
-  mute.connect(context.destination);
-  if (context.state === 'suspended') {
-    await Promise.race([
-      context.resume().catch(() => undefined),
-      new Promise((resolve) => setTimeout(resolve, RESUME_WAIT_MS)),
-    ]);
-  }
-  if (context.state !== 'running') {
-    stop();
-    throw new HostRequestError('HOST_REJECTED', 'Audio could not start. Open the microphone from a click.');
-  }
   return { stop };
 };
