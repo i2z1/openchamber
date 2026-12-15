@@ -52,22 +52,29 @@ jobs:
         env:
           CHECK_BASE: ${{ inputs.base }}
         run: |
-          set -euo pipefail
+          set -o pipefail
           # The gate judges the fork delta, not the merge that brought upstream
           # in: upstream's own tree does not follow this fork's file-size limit
           # and anti-slop ratchet. The most recent upstream tag reachable from
           # HEAD is what the delta is measured against; the workflow input
           # overrides it.
+          status=0
           if [ -n "$CHECK_BASE" ]; then
-            bun run check:changed -- --base "$CHECK_BASE"
+            bun run check:changed -- --base "$CHECK_BASE" 2>&1 | tee "$RUNNER_TEMP/gate.log" || status=$?
           else
             UPSTREAM_TAG=$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD || true)
             if [ -n "$UPSTREAM_TAG" ]; then
-              bun run check:changed -- --base "$UPSTREAM_TAG"
+              bun run check:changed -- --base "$UPSTREAM_TAG" 2>&1 | tee "$RUNNER_TEMP/gate.log" || status=$?
             else
-              bun run check:changed
+              bun run check:changed 2>&1 | tee "$RUNNER_TEMP/gate.log" || status=$?
             fi
           fi
+          # Job logs need repository admin to download; re-emit the gate's
+          # verdict and every finding as ::error:: so the check-run annotations
+          # carry them where the API can read them.
+          grep -E ": error |error TS|✗ Failed|Failed:|over the limit|new findings" "$RUNNER_TEMP/gate.log" | sed 's/^/::error::/' | head -50 || true
+          tail -5 "$RUNNER_TEMP/gate.log" | sed 's/^/::error::verdict: /' || true
+          exit "$status"
 
       - name: UI test suite
         working-directory: packages/ui
