@@ -18,8 +18,13 @@ import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ModelSelector } from '@/components/sections/agents/ModelSelector';
 import { saveFile } from '@/components/chat/message/parts/saveFile';
-import { type I18nKey, type Locale, useI18n } from '@/lib/i18n';
+import { type I18nKey, useI18n } from '@/lib/i18n';
 import { type WalkthroughExportFormat, walkthroughExportFile } from '@/lib/walkthrough/export';
+import {
+  WALKTHROUGH_LANGUAGES,
+  walkthroughLanguageLabelText,
+  type WalkthroughLanguage,
+} from '@/lib/walkthrough/languages';
 import type { WalkthroughView } from '@/lib/walkthrough/model';
 import { cn } from '@/lib/utils';
 import type { WalkthroughReview } from './useWalkthroughReview';
@@ -39,7 +44,7 @@ export const WalkthroughLanguagePicker = ({
   size?: ControlSize;
   className?: string;
 }) => {
-  const { t, locales, label } = useI18n();
+  const { t, label } = useI18n();
   const [open, setOpen] = useState(false);
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -54,7 +59,7 @@ export const WalkthroughLanguagePicker = ({
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <Icon name="global" className="shrink-0" />
-                  <span className="walkthrough-header__label truncate">{label(review.activeLanguage)}</span>
+                  <span className="walkthrough-header__label truncate">{walkthroughLanguageLabelText(review.activeLanguage, label)}</span>
                 </span>
                 <Icon name="arrow-down-s" className="walkthrough-header__label" />
               </button>
@@ -78,9 +83,9 @@ export const WalkthroughLanguagePicker = ({
             review.selectLanguage(value);
           }}
         >
-          {locales.map((value: Locale) => (
+          {WALKTHROUGH_LANGUAGES.map((value: WalkthroughLanguage) => (
             <DropdownMenuRadioItem key={value} value={value}>
-              {label(value)}
+              {walkthroughLanguageLabelText(value, label)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -266,8 +271,8 @@ export const WalkthroughBanners = ({ review, view }: { review: WalkthroughReview
               ? t('walkthrough.missing.languageAndModel')
               : review.languageMissing
                 ? t('walkthrough.missing.language', {
-                  requested: label(review.activeLanguage),
-                  shown: label(review.shownLocale as Locale),
+                  requested: walkthroughLanguageLabelText(review.activeLanguage, label),
+                  shown: review.shownLanguage ? walkthroughLanguageLabelText(review.shownLanguage, label) : undefined,
                 })
                 : t('walkthrough.missing.model', { model: review.activeModelId })}
           </span>

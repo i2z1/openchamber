@@ -12,6 +12,12 @@ import { normalizeLanguage, languageName, __testing } from './languages.js';
 // it to English, and a German user paid for a walkthrough written in English
 // while the picker still said Deutsch. A drift this quiet needs a test, not
 // vigilance.
+//
+// This fork adds walkthrough-only languages on top of the interface locales
+// (`EXTRA_LANGUAGE_NAMES`): a prose language that is not an interface locale.
+// The UI keeps its own `EXTRA_WALKTHROUGH_LANGUAGES` in
+// `packages/ui/src/lib/walkthrough/languages.ts`; keep the two extras lists in
+// step, since no test can see both sides.
 describe('supported languages', () => {
   it('keeps prototype names out of normalized tags and preserves direct lookup behavior', () => {
     expect(normalizeLanguage('constructor')).toBe('en');
@@ -26,18 +32,20 @@ describe('supported languages', () => {
     expect(missing, `add these to LANGUAGE_NAMES in languages.js: ${missing.join(', ')}`).toEqual([]);
   });
 
-  it('offers nothing the interface cannot label', () => {
+  it('carries only the walkthrough-only extras beyond the interface locales', () => {
     const locales = new Set(LOCALES);
+    const extras = Object.keys(__testing.EXTRA_LANGUAGE_NAMES);
     const extra = Object.keys(__testing.LANGUAGE_NAMES).filter((tag) => !locales.has(tag));
 
-    // A language here that the interface does not know is not harmful, but it
-    // is unreachable: the picker is built from the interface list.
-    expect(extra, `unreachable from the picker: ${extra.join(', ')}`).toEqual([]);
+    expect(extra, `walkthrough-only languages must all be in EXTRA_LANGUAGE_NAMES: ${extra.join(', ')}`).toEqual(extras);
+    for (const tag of extras) {
+      expect(locales.has(tag), `${tag} is walkthrough-only and must not become an interface locale here`).toBe(false);
+    }
   });
 
-  it('resolves every interface locale to itself rather than to the default', () => {
-    for (const locale of LOCALES) {
-      expect(normalizeLanguage(locale)).toBe(locale);
+  it('resolves every supported language to itself rather than to the default', () => {
+    for (const language of [...LOCALES, ...Object.keys(__testing.EXTRA_LANGUAGE_NAMES)]) {
+      expect(normalizeLanguage(language)).toBe(language);
     }
   });
 

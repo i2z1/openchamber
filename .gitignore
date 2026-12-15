@@ -84,3 +84,10 @@ artifacts/
 # TypeScript build-mode caches: UI declarations for project references
 packages/ui/.tsbuild/
 *.tsbuildinfo
+
+# Node crash dumps (knip and friends hitting the heap limit)
+core
+core.*
+
+# Local playwright-cli session artifacts
+.playwright-cli/

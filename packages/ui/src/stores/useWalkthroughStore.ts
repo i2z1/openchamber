@@ -8,6 +8,7 @@ import {
   fetchWalkthroughStage,
   generateWalkthrough,
 } from '@/lib/walkthrough/api';
+import { isWalkthroughLanguage, persistWalkthroughLanguage } from '@/lib/walkthrough/languages';
 import {
   WalkthroughError,
   type WalkthroughModel,
@@ -127,6 +128,7 @@ export const useWalkthroughStore = create<WalkthroughState & WalkthroughActions>
 
       selectLanguage: (directory, target, language) => {
         const key = entryKey(directory, target);
+        if (language && isWalkthroughLanguage(language)) persistWalkthroughLanguage(language);
         set((state) => {
           const next = { ...state.selectedLanguage };
           if (language) next[key] = language;

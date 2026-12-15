@@ -40,6 +40,19 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Type-check
+        run: bun run type-check
+
+      # The suites the walkthrough language split lives in: the fork keeps
+      # walkthrough-only prose languages outside the interface locale lists, and
+      # these are the tests that catch the two language lists drifting or an
+      # interface list losing a member.
+      - name: Targeted tests
+        run: |
+          bun test packages/ui/src/lib/walkthrough packages/ui/src/lib/i18n packages/ui/src/lib/easter-eggs/lines.test.ts
+          cd packages/web
+          bun x vitest run server/lib/walkthrough/languages.test.js
+
       # The walkthrough picker offers exactly the locales the interface ships,
       # and the server turns each into the prompt's prose language: the two
       # lists must agree, or a language is offered that quietly comes back in

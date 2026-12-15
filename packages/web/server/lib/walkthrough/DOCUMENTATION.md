@@ -339,6 +339,22 @@ re-author from a walkthrough the reader is not looking at.
 Attaching to a running job still ignores the language of the second request,
 because the job already has one. That matches how the model behaves.
 
+### Why some walkthrough languages are not interface locales
+
+`languages.js` holds two maps: `INTERFACE_LANGUAGE_NAMES`, one entry per locale
+the interface ships, and `EXTRA_LANGUAGE_NAMES`, prose languages this fork
+offers without translating the interface (`ru`). An extra language is
+deliberately not part of the interface locale list in `packages/ui/src/lib/i18n`,
+of `UI_LOCALE_VALUES` in settings validation, or of the locale parity tests, so
+those stay exactly upstream's and a locale upstream adds merges without
+touching this fork. A browser asking for `ru-RU` gets English interface text
+and a Russian walkthrough. The UI keeps the same extras in
+`packages/ui/src/lib/walkthrough/languages.ts` and extends the resolution chain
+on its side to *explicit choice → language of what is on screen → last explicit
+choice, persisted in the browser → browser language → interface locale*; the
+server still records nothing. The two extras lists cannot see each other, so
+`languages.test.js` pins the server side and the pairing is kept by hand.
+
 ## Structured output, and what happens when it is refused
 
 `structured_output: false` in the catalog blocks generation up front. A
