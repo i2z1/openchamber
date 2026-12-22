@@ -143,7 +143,7 @@ export const startGuestMicrophone = async ({ sampleRate, onSamples, onDeviceLost
 
     g.watchdog = everyDelay(STALL_CHECK_MS, () => {
       if (stopped || graph !== g) return;
-      if (typeof document !== 'undefined' && document.hidden) return;
+      if (globalThis.document?.hidden) return;
       if (Date.now() - g.lastAudioAt <= STALL_AFTER_MS) return;
       void rebuild(g);
     });

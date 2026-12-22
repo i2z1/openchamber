@@ -76,5 +76,22 @@ describe('walkthrough languages', () => {
       thrown = error;
     }
     expect(thrown).toBeUndefined();
+
+    const globalWithWindow = globalThis as { window?: unknown };
+    const previousWindow = globalWithWindow.window;
+    globalWithWindow.window = {
+      get localStorage(): Storage {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+    };
+    try {
+      expect(readPersistedWalkthroughLanguage()).toBeUndefined();
+      persistWalkthroughLanguage('ru');
+    } catch (error) {
+      thrown = error;
+    } finally {
+      globalWithWindow.window = previousWindow;
+    }
+    expect(thrown).toBeUndefined();
   });
 });

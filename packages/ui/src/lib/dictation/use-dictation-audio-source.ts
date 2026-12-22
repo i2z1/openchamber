@@ -274,7 +274,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
                 if (!userActiveRef.current || graphRef.current !== graph || !graph.started) {
                     return;
                 }
-                if (typeof document !== 'undefined' && document.hidden) {
+                if (globalThis.document?.hidden) {
                     return;
                 }
                 if (Date.now() - graph.lastAudioAt <= STALL_AFTER_MS) {

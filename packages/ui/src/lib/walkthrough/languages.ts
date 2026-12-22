@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { LOCALES, getLocaleDirection, type Locale } from '@/lib/i18n/runtime';
 
 export const EXTRA_WALKTHROUGH_LANGUAGES = ['ru'] as const;
@@ -8,13 +10,21 @@ export type WalkthroughLanguage = Locale | ExtraWalkthroughLanguage;
 
 export const WALKTHROUGH_LANGUAGES: readonly WalkthroughLanguage[] = [...LOCALES, ...EXTRA_WALKTHROUGH_LANGUAGES];
 
+const WALKTHROUGH_LANGUAGE_TAGS: readonly string[] = WALKTHROUGH_LANGUAGES;
+
 const EXTRA_LANGUAGE_LABELS = { ru: 'Русский' } as const satisfies Record<ExtraWalkthroughLanguage, string>;
 
-const isExtraWalkthroughLanguage = (language: WalkthroughLanguage): language is ExtraWalkthroughLanguage =>
-  (EXTRA_WALKTHROUGH_LANGUAGES as readonly string[]).includes(language);
+const EXTRA_LANGUAGE_TAGS: readonly string[] = EXTRA_WALKTHROUGH_LANGUAGES;
 
-export const isWalkthroughLanguage = (value: string | null | undefined): value is WalkthroughLanguage =>
-  typeof value === 'string' && (WALKTHROUGH_LANGUAGES as readonly string[]).includes(value);
+const isExtraWalkthroughLanguage = (language: WalkthroughLanguage): language is ExtraWalkthroughLanguage =>
+  EXTRA_LANGUAGE_TAGS.includes(language);
+
+const isKnownTag = (tag: string): tag is WalkthroughLanguage => WALKTHROUGH_LANGUAGE_TAGS.includes(tag);
+
+export const isWalkthroughLanguage = (value: string | null | undefined): value is WalkthroughLanguage => {
+  const parsed = z.string().safeParse(value);
+  return parsed.success && isKnownTag(parsed.data);
+};
 
 export const walkthroughLanguageLabelText = (
   language: WalkthroughLanguage,
@@ -27,13 +37,10 @@ export const walkthroughLanguageDirection = (language: WalkthroughLanguage): 'lt
 const LANGUAGES_BY_TAG = new Map<string, WalkthroughLanguage>(
   WALKTHROUGH_LANGUAGES.map((language): [string, WalkthroughLanguage] => [language.toLowerCase(), language])
 );
-// First occurrence wins per base: `zh-CN` precedes `zh-TW` in the list, so a
-// bare `zh` or a regional tag the list does not carry resolves to Simplified,
-// the same reading `supportedLocale` gives the interface.
-const LANGUAGES_BY_BASE = new Map<string, WalkthroughLanguage>();
+const FIRST_LANGUAGE_BY_BASE = new Map<string, WalkthroughLanguage>();
 for (const language of WALKTHROUGH_LANGUAGES) {
   const base = language.toLowerCase().split('-')[0];
-  if (!LANGUAGES_BY_BASE.has(base)) LANGUAGES_BY_BASE.set(base, language);
+  if (!FIRST_LANGUAGE_BY_BASE.has(base)) FIRST_LANGUAGE_BY_BASE.set(base, language);
 }
 
 export const firstWalkthroughLanguage = (candidates: readonly string[]): WalkthroughLanguage | undefined => {
@@ -41,7 +48,7 @@ export const firstWalkthroughLanguage = (candidates: readonly string[]): Walkthr
     const normalized = candidate.toLowerCase().replace(/_/g, '-');
     const exact = LANGUAGES_BY_TAG.get(normalized);
     if (exact) return exact;
-    const base = LANGUAGES_BY_BASE.get(normalized.split('-')[0]);
+    const base = FIRST_LANGUAGE_BY_BASE.get(normalized.split('-')[0]);
     if (base) return base;
   }
   return undefined;
@@ -51,8 +58,13 @@ type LanguageStorage = { getItem(key: string): string | null; setItem(key: strin
 
 const PERSISTED_LANGUAGE_STORAGE_KEY = 'openchamber.walkthrough.language.v1';
 
-const defaultLanguageStorage = (): LanguageStorage | undefined =>
-  typeof window === 'undefined' ? undefined : window.localStorage;
+const defaultLanguageStorage = (): LanguageStorage | undefined => {
+  try {
+    return globalThis.window?.localStorage;
+  } catch {
+    return undefined;
+  }
+};
 
 export const readPersistedWalkthroughLanguage = (
   storage: LanguageStorage | undefined = defaultLanguageStorage(),
@@ -63,13 +75,14 @@ export const readPersistedWalkthroughLanguage = (
   } catch {
     return undefined;
   }
-  let parsed: unknown;
+  let value: unknown;
   try {
-    parsed = raw === null ? undefined : JSON.parse(raw);
+    value = raw === null ? undefined : JSON.parse(raw);
   } catch {
     return undefined;
   }
-  return typeof parsed === 'string' && isWalkthroughLanguage(parsed) ? parsed : undefined;
+  const parsed = z.string().safeParse(value);
+  return parsed.success && isKnownTag(parsed.data) ? parsed.data : undefined;
 };
 
 export const persistWalkthroughLanguage = (

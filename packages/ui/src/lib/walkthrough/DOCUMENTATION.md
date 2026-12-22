@@ -50,7 +50,12 @@ what is on screen → last explicit choice, kept in `localStorage`
 (`openchamber.walkthrough.language.v1`) → browser language → interface locale.
 The last two exist because the choice used to die with the page: every reload
 put a new walkthrough back on the interface locale's language, and a Russian
-browser had to pick Russian again after each reload. The picker labels
+browser had to pick Russian again after each reload. A browser tag resolves by
+exact match first, then by its base language, and the first list entry with
+that base wins: `zh-CN` precedes `zh-TW` in the list, so a bare `zh` resolves
+to Simplified. The base alone cannot tell script variants apart, so a
+Traditional-script tag such as `zh-HK` also resolves to a Simplified
+walkthrough, where `supportedLocale` gives the interface `zh-TW`. The picker labels
 interface locales through the catalogs and shows an extra language under its
 endonym in every interface language: a translated label would need an entry in
 every catalog, which is what the extras exist to avoid.

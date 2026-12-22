@@ -1,5 +1,7 @@
-const isAndroidPlatform = (): boolean =>
-  typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent || '');
+const isAndroidPlatform = (): boolean => {
+  const userAgent = globalThis.navigator?.userAgent;
+  return userAgent !== undefined && /android/i.test(userAgent);
+};
 
 export const audioCaptureConstraints = (): MediaTrackConstraints =>
   isAndroidPlatform()
