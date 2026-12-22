@@ -1,14 +1,16 @@
 name: Fork checks
 
 # The fork's whole verification, and the only place builds and tests run.
-# Runs on every non-main branch push so a change is checked before it merges,
-# and is reused by web-bundle.yml as the gate in front of every package: a red
-# check builds nothing.
+# Runs on a push to every branch except `main` and `fork`, so a change is
+# checked before it merges; a push to `fork` runs it once, through
+# web-bundle.yml, which reuses it as the gate in front of every package.
+# `main` carries no fork change to check. A red check builds nothing.
 
 on:
   push:
     branches-ignore:
       - main
+      - fork
   workflow_call:
     inputs:
       base:
@@ -55,9 +57,11 @@ jobs:
           set -o pipefail
           # The gate judges the fork delta, not the merge that brought upstream
           # in: upstream's own tree does not follow this fork's file-size limit
-          # and anti-slop ratchet. The most recent upstream tag reachable from
-          # HEAD is what the delta is measured against; the workflow input
-          # overrides it.
+          # and anti-slop ratchet. Upstream's `v*` tags stay off this fork,
+          # because `release.yml` runs on a `v*` tag push, so `git describe`
+          # finds no tag here and the gate's default base applies: the merge
+          # base with `origin/main`, which is the merged tag while `main`
+          # mirrors it. The workflow input overrides the base.
           status=0
           if [ -n "$CHECK_BASE" ]; then
             bun run check:changed -- --base "$CHECK_BASE" 2>&1 | tee "$RUNNER_TEMP/gate.log" || status=$?

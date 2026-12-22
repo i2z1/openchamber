@@ -1,21 +1,23 @@
 name: Fork packages (web, arch, android)
 
-# Fork-only: from `main`, build the `@openchamber/web` npm tarball, the Arch
-# package for the pacman repository and the Android debug APK, and put them on
-# this fork's rolling `fork-builds` pre-release (and on the run's artifacts),
-# so a server can install the web bundle with `npm install -g <tarball-url>`
-# and a phone opens the APK link. Same build steps as the upstream Canary npm
-# publish (bun install, web build, `bun pm pack` with `workspace:*` rewritten,
-# packed-install check), minus the npm publish, which needs secrets a fork
-# does not have. The version orders above the latest upstream release (patch +
-# 1 with a `fork` prerelease tag), the way Canary orders above Stable, so
-# update checks treat this build as newer than the release it is based on.
-# `fork-checks.yml` runs first; a red check builds nothing.
+# Fork-only: from `fork`, the branch that carries the fork's delta, build the
+# `@openchamber/web` npm tarball, the Arch package for the pacman repository
+# and the Android debug APK, and put them on this fork's rolling `fork-builds`
+# pre-release (and on the run's artifacts), so a server can install the web
+# bundle with `npm install -g <tarball-url>` and a phone opens the APK link.
+# `main` mirrors upstream to the newest merged tag, and nothing is built from
+# it. Same build steps as the upstream Canary npm publish (bun install, web
+# build, `bun pm pack` with `workspace:*` rewritten, packed-install check),
+# minus the npm publish, which needs secrets a fork does not have. The version
+# orders above the latest upstream release (patch + 1 with a `fork` prerelease
+# tag), the way Canary orders above Stable, so update checks treat this build
+# as newer than the release it is based on. `fork-checks.yml` runs first; a
+# red check builds nothing.
 
 on:
   push:
     branches:
-      - main
+      - fork
   workflow_dispatch:
 
 concurrency:
