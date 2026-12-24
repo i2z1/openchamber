@@ -7,9 +7,8 @@
 # while one is active; a future upstream merge can re-enable one). Exit codes:
 # 0 success; `wait` exits 1 when the run failed or was cancelled, 2 on timeout,
 # 3 when no run appeared within --appear-min; other errors exit 2 with the message.
-# Installed as a copy at /usr/local/bin/oc-fork-ci.sh; called by the session
-# and by oc-fork-deploy.sh (as root, inside the transient systemd unit, from
-# any cwd — nothing here touches the filesystem or git state).
+# Installed as a copy at /usr/local/bin/oc-fork-ci.sh; called by the merge
+# session from any cwd. Nothing here touches the filesystem or git state.
 
 set -euo pipefail
 
@@ -26,9 +25,9 @@ die() { printf 'ci: %s\n' "$2" >&2; exit "$1"; }
 usage() { printf 'usage: ci.sh runs|wait <branch> ... | annotations <run-id> | logs <run-id> [--job SUB] | dispatch <workflow> --ref <branch> | rate | scheduled [--disable]\n' >&2; }
 
 # Classic token for the higher API quota. GITHUB_TOKEN wins; otherwise it
-# comes from the git credential store, so it also works for root inside the
-# deploy unit. Empty result means "call the API unauthenticated" (60 req/h
-# still works for this public repository).
+# comes from the git credential store, so the call also works as root, for
+# example inside a systemd unit. Empty result means "call the API
+# unauthenticated" (60 req/h still works for this public repository).
 gh_token() {
   if [ -n "${GITHUB_TOKEN:-}" ]; then printf '%s' "$GITHUB_TOKEN"; return 0; fi
   [ -f "$OC_FORK_GIT_CREDENTIALS" ] || return 0
