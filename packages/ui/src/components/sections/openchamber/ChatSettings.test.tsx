@@ -31,7 +31,7 @@ describe('ChatSettings', () => {
   let host: HTMLDivElement;
   let root: Root;
   let initialLargeTextPasteBehavior: ReturnType<typeof useUIStore.getState>['largeTextPasteBehavior'];
-  let initialSelectionApprovalText: string;
+  let initialSelectionQuickReplies: ReturnType<typeof useUIStore.getState>['selectionQuickReplies'];
   let globalDescriptors: Map<string, PropertyDescriptor | undefined>;
 
   // The tab strip measures itself, so it needs ResizeObserver too.
@@ -40,7 +40,7 @@ describe('ChatSettings', () => {
   beforeEach(async () => {
     windowInstance = new Window();
     initialLargeTextPasteBehavior = useUIStore.getState().largeTextPasteBehavior;
-    initialSelectionApprovalText = useUIStore.getState().selectionApprovalText;
+    initialSelectionQuickReplies = useUIStore.getState().selectionQuickReplies;
     globalDescriptors = new Map(globalNames.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
     Object.assign(globalThis, {
       window: windowInstance,
@@ -64,7 +64,7 @@ describe('ChatSettings', () => {
     try {
       await act(async () => root.unmount());
     } finally {
-      useUIStore.setState({ largeTextPasteBehavior: initialLargeTextPasteBehavior, selectionApprovalText: initialSelectionApprovalText });
+      useUIStore.setState({ largeTextPasteBehavior: initialLargeTextPasteBehavior, selectionQuickReplies: initialSelectionQuickReplies });
       useChatSettingsTabStore.setState({ tab: 'messages' });
       windowInstance.close();
       for (const [name, descriptor] of globalDescriptors) {
@@ -140,29 +140,88 @@ describe('ChatSettings', () => {
     }
   });
 
-  test('search reaches the approval text field and edits or clears its value', async () => {
+  test('search reaches the quick reply list and it grows from one default to at most five', async () => {
     const t = (key: I18nKey): string => key;
-    const result = buildSettingsSearchResults({ query: 'lgtm', runtimeCtx, t, getPageTitle: (page) => `${page}-page` })
-      .find((item) => item.id === 'chat.selection-approval-text');
+    const result = buildSettingsSearchResults({ query: 'quick replies', runtimeCtx, t, getPageTitle: (page) => `${page}-page` })
+      .find((item) => item.id === 'chat.selection-quick-replies');
     expect(result?.page).toBe('chat');
-    expect(chatSettingsTabForSearchTarget('chat.selection-approval-text')).toBe('messages');
-    useChatSettingsTabStore.setState({ tab: 'messages' });
-    useUIStore.setState({ selectionApprovalText: 'Existing feedback' });
+    expect(chatSettingsTabForSearchTarget('chat.selection-quick-replies')).toBe('composer');
+    useChatSettingsTabStore.setState({ tab: 'composer' });
+    useUIStore.setState({ selectionQuickReplies: useUIStore.getInitialState().selectionQuickReplies });
     await act(async () => root.render(<I18nProvider><ChatSettings /></I18nProvider>));
 
-    const field = host.querySelector<HTMLInputElement>('[data-settings-item="chat.selection-approval-text"] input');
-    if (!field) throw new Error('Missing selection approval field');
-    expect(field.value).toBe('Existing feedback');
-    expect(field.placeholder).toBe('Sounds good');
+    const field = host.querySelector<HTMLInputElement>('[data-settings-item="chat.selection-quick-replies"] input[placeholder="Reply to insert"]');
+    if (!field) throw new Error('Missing selection quick reply field');
+    expect(field.value).toBe('Sounds good');
+    expect(field.placeholder).toBe('Reply to insert');
     const setValue = Object.getOwnPropertyDescriptor(windowInstance.HTMLInputElement.prototype, 'value')?.set;
     if (!setValue) throw new Error('Missing input value setter');
-    for (const value of ['Ship this', '']) {
+    await act(async () => {
+      setValue.call(field, 'Ship this');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(useUIStore.getState().selectionQuickReplies).toEqual([{ icon: 'thumb-up', prompt: 'Ship this' }]);
+
+    const add = [...host.querySelectorAll<HTMLButtonElement>('[data-settings-item="chat.selection-quick-replies"] button')]
+      .find((button) => button.textContent?.includes('Add quick reply'));
+    if (!add) throw new Error('Missing add quick reply action');
+    await act(async () => add.click());
+    expect(useUIStore.getState().selectionQuickReplies).toHaveLength(2);
+    await act(async () => add.click());
+    expect(useUIStore.getState().selectionQuickReplies).toHaveLength(2);
+
+    const fieldSelector = '[data-settings-item="chat.selection-quick-replies"] input[placeholder="Reply to insert"]';
+    for (let count = 2; count < 5; count += 1) {
+      const fields = host.querySelectorAll<HTMLInputElement>(fieldSelector);
+      const lastField = fields[count - 1];
+      if (!lastField) throw new Error('Missing added quick reply field');
       await act(async () => {
-        setValue.call(field, value);
-        field.dispatchEvent(new Event('input', { bubbles: true }));
+        setValue.call(lastField, `Reply ${count}`);
+        lastField.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      expect(useUIStore.getState().selectionApprovalText).toBe(value);
-      expect(field.value).toBe(value);
+      await act(async () => add.click());
+      expect(host.querySelectorAll(fieldSelector)).toHaveLength(count + 1);
+    }
+    expect(add.disabled).toBe(true);
+
+    const remove = host.querySelector<HTMLButtonElement>('[data-settings-item="chat.selection-quick-replies"] button[aria-label="Remove quick reply 1"]');
+    if (!remove) throw new Error('Missing remove quick reply action');
+    await act(async () => remove.click());
+    expect(useUIStore.getState().selectionQuickReplies.map((reply) => reply.prompt)).toEqual(['Reply 2', 'Reply 3', 'Reply 4', '']);
+    expect(add.disabled).toBe(false);
+  });
+
+  test('the Assistance tab exposes recap and next-message suggestion toggles on server surfaces and hides them in VS Code', async () => {
+    const initialRecap = useUIStore.getState().sessionRecapEnabled;
+    const initialSuggestion = useUIStore.getState().sessionSuggestionEnabled;
+    useChatSettingsTabStore.setState({ tab: 'assistance' });
+    useUIStore.setState({ sessionRecapEnabled: true, sessionSuggestionEnabled: true });
+    try {
+      await act(async () => root.render(<I18nProvider><ChatSettings /></I18nProvider>));
+      expect(Boolean(host.querySelector('[data-settings-item="chat.session-assistance"]'))).toBe(true);
+      expect(Boolean(host.querySelector('[data-settings-item="chat.draft-starters-visible"]'))).toBe(true);
+      expect(Boolean(host.querySelector('[data-settings-item="chat.session-review-offer"]'))).toBe(true);
+      expect(Boolean(host.querySelector('[data-settings-item="chat.session-goal"]'))).toBe(true);
+
+      const recapCheckbox = host.querySelector<HTMLElement>('[data-settings-item="chat.session-recap"] [role="checkbox"]');
+      const suggestionCheckbox = host.querySelector<HTMLElement>('[data-settings-item="chat.session-suggestion"] [role="checkbox"]');
+      if (!recapCheckbox || !suggestionCheckbox) throw new Error('Missing session assist checkboxes on web');
+      await act(async () => recapCheckbox.click());
+      expect(useUIStore.getState().sessionRecapEnabled).toBe(false);
+      await act(async () => suggestionCheckbox.click());
+      expect(useUIStore.getState().sessionSuggestionEnabled).toBe(false);
+
+      Object.assign(windowInstance, { __VSCODE_CONFIG__: { panelType: 'settings', viewMode: 'editor' } });
+      await act(async () => root.render(<I18nProvider><ChatSettings key="vscode" /></I18nProvider>));
+      expect(Boolean(host.querySelector('[data-settings-item="chat.session-assistance"]'))).toBe(true);
+      expect(Boolean(host.querySelector('[data-settings-item="chat.draft-starters-visible"]'))).toBe(true);
+      expect(Boolean(host.querySelector('[data-settings-item="chat.session-recap"]'))).toBe(false);
+      expect(Boolean(host.querySelector('[data-settings-item="chat.session-suggestion"]'))).toBe(false);
+      expect(Boolean(host.querySelector('[data-settings-item="chat.session-review-offer"]'))).toBe(false);
+      expect(Boolean(host.querySelector('[data-settings-item="chat.session-goal"]'))).toBe(false);
+    } finally {
+      Reflect.deleteProperty(windowInstance, '__VSCODE_CONFIG__');
+      useUIStore.setState({ sessionRecapEnabled: initialRecap, sessionSuggestionEnabled: initialSuggestion });
     }
   });
 });

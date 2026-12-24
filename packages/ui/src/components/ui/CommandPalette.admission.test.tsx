@@ -28,7 +28,8 @@ const fakeFetch = async (input: RequestInfo | URL): Promise<Response> => {
     (url.searchParams.get('lifecycle') === 'archived' ? archivedMessageSearchRequests : messageSearchRequests).push(url.toString());
     return respondToMessageSearch(url);
   }
-  if (url.pathname === '/api/config/settings') return Response.json({ projects: [{ id: 'allowed', path: '/allowed' }] });
+  // A settings save's answer can land mid-test, and the client applies it to the stores; a 204 applies nothing.
+  if (url.pathname === '/api/config/settings') return new Response(null, { status: 204 });
   return Response.json({
     home: '/home', chatsRoot: '/managed/chats', directory: url.searchParams.get('directory') ?? '/allowed',
     project: { directory: '/allowed' }, data: [], files: [], hits: [], archives: [], actions: [],
@@ -356,13 +357,13 @@ test('with message search off the palette says nothing about messages', async ()
 
 for (const [state, expectedStatus] of [
   ['error', "Couldn't search messages."],
-  ['indexing', 'Still indexing older conversations: 2 of 9.'],
+  ['indexing', 'Still indexing older conversations: 12,345 of 60,362.'],
 ] as const) {
 test(`the full list shows the ${state} message status without definitive emptiness`, async () => {
   respondToMessageSearch = async () => state === 'error'
     ? new Response('failed', { status: 500 })
     : Response.json({ status: 'ok', hits: [], next: null, index: {
-      backfill: { state: 'running', total: 9, done: 2 }, sessions: 2, messages: 3,
+      backfill: { state: 'running', total: 60_362, done: 12_345 }, sessions: 12_345, messages: 60_362,
     } });
   await renderPalette();
   await act(async () => useUIStore.setState({ messageSearchEnabled: true }));

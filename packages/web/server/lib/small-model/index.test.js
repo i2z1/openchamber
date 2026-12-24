@@ -19,11 +19,15 @@ const { configureOpenCodeRuntimeProviders, resetOpenCodeRuntimeProviders } = awa
 // shapes the running server sees — no module substitution involved.
 const state = {
   models: [],
+  modelsByDirectory: null,
+  plugins: [{ id: 'core' }],
   providers: [],
   defaultModel: null,
   defaultResponse: undefined,
   // The model OpenCode's `title` agent carries from config, or null for none.
   titleModel: null,
+  // OpenCode's config documents, from lowest to highest priority.
+  configEntries: [],
   // OpenCode answers 404 for `title` while a cold location loads its agents.
   titleMissing: false,
   generate: () => ({ text: 'generated' }),
@@ -76,9 +80,16 @@ beforeAll(async () => {
       res.writeHead(403, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ code: 'opencode_trust_required', directory: '/proj', error: 'Trust required' }));
     }
-    if (url.pathname === '/api/model') return send({ location: LOCATION, data: state.models });
+    if (url.pathname === '/api/plugin') return send({ location: LOCATION, data: state.plugins });
+    if (url.pathname === '/api/model') {
+      const rawDir = req.headers['x-opencode-directory'];
+      const dir = typeof rawDir === 'string' ? decodeURIComponent(rawDir) : '';
+      const models = state.modelsByDirectory?.[dir] ?? state.models;
+      return send({ location: LOCATION, data: models });
+    }
     if (url.pathname === '/api/model/default') return send(state.defaultResponse ?? { location: LOCATION, data: state.defaultModel });
     if (url.pathname === '/api/provider') return send({ location: LOCATION, data: state.providers });
+    if (url.pathname === '/api/config') return send(state.configEntries);
     if (url.pathname === '/api/agent/title') {
       if (state.titleMissing) {
         res.writeHead(404, { 'content-type': 'application/json' });
@@ -121,11 +132,14 @@ afterAll(() => {
 
 beforeEach(() => {
   state.models = [MODEL()];
+  state.modelsByDirectory = null;
+  state.plugins = [{ id: 'core' }];
   state.providers = [{ id: 'anthropic', name: 'Anthropic', activation: 'auto', package: 'x' }];
   state.defaultModel = MODEL();
   state.defaultResponse = undefined;
   state.titleModel = null;
   state.titleMissing = false;
+  state.configEntries = [];
   state.generate = () => ({ text: 'generated' });
   state.requests = [];
   state.generateErrors = [];
@@ -175,6 +189,66 @@ describe('generateSmallModelText', () => {
       message: 'Model unavailable: zai-coding-plan/glm-5.3-flash', statusCode: 503, code: 'small-model-unavailable',
     });
     expect(state.requests.filter((entry) => entry.path === '/api/experimental/generate/text')).toHaveLength(4);
+  });
+
+  it('fails fast with guidance when a custom provider exists only in the project catalog', async () => {
+    const globalDir = process.env.XDG_CONFIG_HOME
+      ? path.join(process.env.XDG_CONFIG_HOME, 'opencode')
+      : path.join(os.homedir(), '.config', 'opencode');
+    const customModel = MODEL({ id: 'claude-sonnet-5-5', modelID: 'claude-sonnet-5-5', providerID: 'bonzai' });
+    state.modelsByDirectory = {
+      '/proj': [MODEL(), customModel],
+      [globalDir]: [MODEL()],
+    };
+    const missing = {
+      _tag: 'ModelNotFoundError',
+      providerID: 'bonzai',
+      modelID: 'claude-sonnet-5-5',
+      message: 'Model not found: bonzai/claude-sonnet-5-5',
+    };
+    state.generateErrors = [missing, missing];
+    await expect(generateSmallModelText({ prompt: 'walkthrough', directory: '/proj', model: 'bonzai/claude-sonnet-5-5' }))
+      .rejects.toMatchObject({
+        statusCode: 503,
+        code: 'small-model-unavailable',
+        message: expect.stringContaining('only configured in this project'),
+      });
+    expect(state.requests.filter((entry) => entry.path === '/api/experimental/generate/text')).toHaveLength(2);
+  });
+
+  it('recovers on retry when a project-only model reloads transiently', async () => {
+    const globalDir = process.env.XDG_CONFIG_HOME
+      ? path.join(process.env.XDG_CONFIG_HOME, 'opencode')
+      : path.join(os.homedir(), '.config', 'opencode');
+    const customModel = MODEL({ id: 'claude-sonnet-5-5', modelID: 'claude-sonnet-5-5', providerID: 'bonzai' });
+    state.modelsByDirectory = {
+      '/proj': [MODEL(), customModel],
+      [globalDir]: [MODEL()],
+    };
+    state.generateErrors = [{
+      _tag: 'ModelNotFoundError',
+      providerID: 'bonzai',
+      modelID: 'claude-sonnet-5-5',
+      message: 'Model not found: bonzai/claude-sonnet-5-5',
+    }];
+    const result = await generateSmallModelText({ prompt: 'walkthrough', directory: '/proj', model: 'bonzai/claude-sonnet-5-5' });
+    expect(result.text).toBe('generated');
+    expect(state.requests.filter((entry) => entry.path === '/api/experimental/generate/text')).toHaveLength(2);
+  });
+
+  it('still retries a cold global catalog when the model is present in the global catalog', async () => {
+    const globalDir = process.env.XDG_CONFIG_HOME
+      ? path.join(process.env.XDG_CONFIG_HOME, 'opencode')
+      : path.join(os.homedir(), '.config', 'opencode');
+    const zaiModel = MODEL({ id: 'glm-5.3-flash', modelID: 'glm-5.3-flash', providerID: 'zai-coding-plan' });
+    state.modelsByDirectory = {
+      '/proj': [MODEL(), zaiModel],
+      [globalDir]: [MODEL(), zaiModel],
+    };
+    state.generateErrors = [unavailable];
+    const result = await generateSmallModelText({ ...options, directory: '/proj' });
+    expect(result.text).toBe('generated');
+    expect(state.requests.filter((entry) => entry.path === '/api/experimental/generate/text')).toHaveLength(2);
   });
 
   it('retries while the location plugins are still activating', async () => {
@@ -227,6 +301,14 @@ describe('generateSmallModelText', () => {
         code: 'generation-timeout',
         message: expect.stringContaining('anthropic/claude-haiku-4-5 did not finish within the 1s budget for this prompt size'),
       });
+  });
+
+  it('completes a request with a custom budget through the OpenCode client', async () => {
+    state.generateDelayMs = 20;
+    const signal = AbortSignal.timeout(360_000);
+    await expect(generateSmallModelText({ prompt: 'hi', directory: '/proj', timeoutMs: 360_000, signal }))
+      .resolves.toMatchObject({ text: 'generated' });
+    expect(state.requests.filter((entry) => entry.path === '/api/experimental/generate/text')).toHaveLength(1);
   });
 
   it('sends the prompt to /api/generate on the resolved model', async () => {
@@ -1236,6 +1318,71 @@ describe('small model routes', () => {
   });
 });
 
+
+describe('session title model', () => {
+  const settingsPath = path.join(TEMP_DATA_DIR, 'settings.json');
+  const save = (settings) => fs.writeFileSync(settingsPath, JSON.stringify(settings));
+  const call = async (method, request) => {
+    const handlers = {};
+    registerSmallModelRoutes({ get(_path, handler) { handlers.get = handler; }, post(_path, handler) { handlers.post = handler; } }, {
+      getSmallModelService: async () => ({ generateSmallModelText, describeSmallModel, listAuthenticatedProviders }),
+    });
+    let payload;
+    const response = { status() { return response; }, json(value) { payload = value; } };
+    await handlers[method](request, response);
+    return payload;
+  };
+  const rename = () => call('post', { body: { prompt: 'name it', purpose: 'session-title', directory: '/proj' } });
+  const summarize = () => call('post', { body: { prompt: 'summarize', directory: '/proj' } });
+  const managedDocument = (model) => ({ type: 'document', path: '/data/run/instances/1/opencode.managed.json', info: { agents: { title: { model } } } });
+
+  beforeEach(() => {
+    state.models = [
+      MODEL(),
+      MODEL({ id: 'titles', modelID: 'titles', providerID: 'gateway', variants: [{ id: 'low' }] }),
+      MODEL({ id: 'summaries', modelID: 'summaries', providerID: 'gateway' }),
+    ];
+  });
+  afterEach(() => fs.rmSync(settingsPath, { force: true }));
+
+  it('names sessions on its own model while other helpers keep the explicit small model', async () => {
+    save({ smallModelUseDefault: false, smallModelOverride: 'gateway/summaries', titleModelOverride: 'gateway/titles', titleModelVariant: 'low' });
+
+    await rename();
+    expect(lastGenerate().body.model).toEqual({ id: 'titles', providerID: 'gateway', variant: 'low' });
+    await summarize();
+    expect(lastGenerate().body.model).toEqual({ id: 'summaries', providerID: 'gateway' });
+  });
+
+  it('names sessions on the small model while no title model is picked', async () => {
+    save({ smallModelUseDefault: false, smallModelOverride: 'gateway/summaries' });
+
+    await rename();
+    expect(lastGenerate().body.model).toEqual({ id: 'summaries', providerID: 'gateway' });
+  });
+
+  it('keeps the default small model on the user\'s own OpenCode choice, never on the title pick', async () => {
+    save({ titleModelOverride: 'gateway/titles' });
+    state.titleModel = { id: 'titles', providerID: 'gateway' };
+    state.configEntries = [
+      { type: 'document', path: '/home/me/.config/opencode/opencode.json', info: { agents: { title: { model: 'gateway/summaries' } } } },
+      managedDocument('gateway/titles'),
+    ];
+    await summarize();
+    expect(lastGenerate().body.model).toEqual({ id: 'summaries', providerID: 'gateway' });
+
+    state.configEntries = [managedDocument('gateway/titles')];
+    await summarize();
+    expect(lastGenerate().body.model).toEqual({ id: 'claude-haiku-4-5', providerID: 'anthropic' });
+  });
+
+  it('reports titles as available on the picked model when there is no small model', async () => {
+    state.defaultModel = null;
+    expect(await call('get', { query: {} })).toMatchObject({ available: false, titlesAvailable: false });
+    save({ titleModelOverride: 'gateway/titles' });
+    expect(await call('get', { query: {} })).toMatchObject({ available: false, titlesAvailable: true });
+  });
+});
 
 describe('small model failure response', () => {
   it('reports a folder trust refusal instead of blaming the model', async () => {

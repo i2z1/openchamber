@@ -3,6 +3,8 @@ import path from 'node:path';
 import { writePrivateFileAtomic } from '../opencode/atomic-write.js';
 
 import { z } from 'zod';
+import { assignmentSchema } from '../dispatch-results/assignment.js';
+import { waitNoteSchema } from '../dispatch-results/report.js';
 
 const OUTBOX_FILE_NAME = 'dispatch-outbox.json';
 export const DISPATCH_OUTBOX_HINT = 'openchamber:dispatch.outbox';
@@ -23,12 +25,14 @@ const originSchema = z.object({ kind: z.string().min(1), id: z.string().min(1), 
 const outboxMetadataSchema = z.object({
   source: z.literal('openchamber-session'),
   sessionID: z.string().min(1),
+  assignment: assignmentSchema.optional(),
   state: z.enum(['completed', 'error', 'cancelled']),
   status: z.enum(['done', 'waiting', 'needs-decision', 'failed']).optional(),
   title: z.string().optional(),
   origin: originSchema.optional(),
   chosenByAuto: z.literal(true).optional(),
   wakesLead: z.literal(true).optional(),
+  wait: waitNoteSchema.optional(),
   outcome: z.unknown().optional(),
 });
 

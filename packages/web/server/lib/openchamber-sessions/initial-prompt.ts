@@ -1,10 +1,19 @@
 import { asControlError } from '../openchamber-control/error.js';
+import type { CommandPosition } from './command-position.js';
 
 export interface InitialPromptResult {
+  assignmentId?: string;
+  commandPosition?: CommandPosition;
   promptDispatched: boolean;
   dispatchedAsCommand: boolean;
   promptError?: string;
 }
+
+export const promptReceipt = ({ assignmentId, promptDispatched, dispatchedAsCommand }: InitialPromptResult) => {
+  const receipt: InitialPromptResult = { promptDispatched, dispatchedAsCommand };
+  if (assignmentId) receipt.assignmentId = assignmentId;
+  return receipt;
+};
 
 export const dispatchInitialPrompt = async <Selection>(
   selection: Selection,

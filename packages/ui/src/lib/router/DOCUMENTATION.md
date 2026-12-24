@@ -24,6 +24,12 @@ window focus, acknowledgement deadlines, and document-navigation fallback.
   their named transcript, and a missing parent leaves the fork accessible.
 - Back/Forward during route loading retains the latest requested route. Only
   its completed application may normalize the current history entry.
+- Session and message URLs change the selection without closing a fullscreen
+  extension page. When a standalone workflow route asks to close a dirty page,
+  Stay moves back to the previous position among app-owned history entries
+  without rewriting the destination entry. If either position is unknown,
+  Stay pushes the active URL again. The destination entry stays intact, but
+  the browser may discard forward entries.
 - A route without a settings path closes Settings before it waits for its
   session to resolve, never after. Settings the user opens while a cold session
   link is still loading the global list stay open, and the completed route's
@@ -42,6 +48,10 @@ window focus, acknowledgement deadlines, and document-navigation fallback.
   tab runs timers on whole seconds. An older page answers only a boolean.
 - `item`, `itemDir` and `itemTab` name a tracker item a notification click opens once
   (`lib/trackerItemRequests.ts`, answered by `hooks/useTrackerItemRequestAnswers.ts`).
+  `extension` names an extension id a notification click opens once (`lib/guests/open-extension-from-link.ts`),
+  subject to manifest-id validation (kebab-case `PANEL_ID`, the same ids a manifest may declare),
+  active/approved status, folder/phone scope, and the dirty fullscreen page leave guard.
+  Its target names `/`; an open `/mobile.html` takes it in place, since a document load would drop Settings and an unsaved page.
   They are listed in `hasRouteParams`, so the route is removed from the address
   bar after it is applied, and neither a reload nor Back opens it again. A route
   without a session leaves the open session alone.
@@ -57,9 +67,11 @@ window focus, acknowledgement deadlines, and document-navigation fallback.
   same destination when Back reaches it.
 - A native dev-server preview guard belongs to the displayed page's ID. The
   page's navigations sit above it so Back exhausts them before leaving the preview.
-- Cold session opens may guess the directory before the global session list
-  loads. The loaded list corrects selection only while the initial target remains
-  selected. Only synchronous selection notifications during a redirect replace history.
+- A synced pin names its machine, so clicking it reads the session there.
+  A notification with only a session ID lets the hub find its owner. Both
+  keep the admitted record for the title and pin. The loaded list corrects
+  selection only while the initial target remains selected. Only synchronous
+  selection notifications during a redirect replace history.
 - Message-focus requests accept plain identifier characters because session and
   message IDs pass through URLs into DOM attribute selectors.
 - Extension opens request focus in the primary chat on the connected runtime.

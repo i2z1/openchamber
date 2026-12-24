@@ -27,13 +27,16 @@ import { isWholeFileComment } from '@/components/comments/wholeFileComment';
 import {
     EMPTY_INLINE_COMMENT_DRAFTS,
     getInlineCommentDraftKey,
+    isUnresolvedDiffDraft,
     useInlineCommentDraftStore,
     type InlineCommentDraft,
     type InlineCommentDraftTarget,
 } from '@/stores/useInlineCommentDraftStore';
+import { usePublishedChatQuoteMarks } from '@/hooks/usePublishedChatQuoteMarks';
 import { useInputStore } from '@/sync/input-store';
 import { useChatQuoteHighlightApi, type ChatQuoteMark } from '../../hooks/chatQuoteHighlightStore';
 import { withAttachmentChips } from '../../message/parts/attachmentCitationChips';
+import { ChatQuoteNumberCapsule } from '../../message/parts/ChatQuoteNumberCapsule';
 import { useMobileCommentComposerController } from '../comment/MobileCommentComposerContext';
 import { foldContextRows } from './contextRowFold';
 import { useRevealOnOpen } from './useRevealOnOpen';
@@ -100,7 +103,8 @@ const DraftRow: React.FC<{
     attachmentFilenames: readonly string[];
     onOpenScreenshot: (() => void) | null;
     onRemoveScreenshot: () => void;
-}> = ({ draft, view, open, editsInPlace, phoneLayout, onToggle, onClose, onRemove, onSaveComment, composing, onComposeText, onComposeFinish, onComposeCancel, onFocusQuote, onRevealQuote, onOpenSource, openSourceLabel, attachmentFilenames, onOpenScreenshot, onRemoveScreenshot }) => {
+    quoteNumber: number | null;
+}> = ({ draft, view, open, editsInPlace, phoneLayout, onToggle, onClose, onRemove, onSaveComment, composing, onComposeText, onComposeFinish, onComposeCancel, onFocusQuote, onRevealQuote, onOpenSource, openSourceLabel, attachmentFilenames, onOpenScreenshot, onRemoveScreenshot, quoteNumber }) => {
     const { t } = useI18n();
     const [typedText, setTypedText] = React.useState<string | null>(null);
     const editText = typedText ?? view.comment;
@@ -242,8 +246,9 @@ const DraftRow: React.FC<{
                 onKeyDown={handleRowKeyDown}
                 {...focusHandlers}
             >
+                {quoteNumber !== null ? <ChatQuoteNumberCapsule number={quoteNumber} /> : null}
                 <span aria-hidden="true" className="h-4 w-[3px] shrink-0 rounded-full bg-primary/45" />
-                <Icon name={view.icon} className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground', view.iconClassName)} />
+                {quoteNumber === null ? <Icon name={view.icon} className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground', view.iconClassName)} /> : null}
                 {phoneLayout && onOpenSource ? (
                     <button
                         type="button"
@@ -316,7 +321,9 @@ const DraftRow: React.FC<{
                     else onToggle();
                 }}
             >
-                <Icon name={view.icon} className={cn('ms-1.5 h-3.5 w-3.5 shrink-0', view.iconClassName)} />
+                {quoteNumber !== null
+                    ? <ChatQuoteNumberCapsule number={quoteNumber} className="ms-1.5" />
+                    : <Icon name={view.icon} className={cn('ms-1.5 h-3.5 w-3.5 shrink-0', view.iconClassName)} />}
                 {onOpenSource ? (
                     <button
                         type="button"
@@ -421,7 +428,6 @@ function ComposerContextRowsView({ draftTarget, isMobile, onOpenAttachment, surf
     const removeDraft = useInlineCommentDraftStore((state) => state.removeDraft);
     const updateDraft = useInlineCommentDraftStore((state) => state.updateDraft);
     const quoteHighlights = useChatQuoteHighlightApi();
-    const quotePublisher = React.useId();
     const attachedFiles = useInputStore((state) => state.attachedFiles);
     const removeAttachedFile = useInputStore((state) => state.removeAttachedFile);
     const attachmentFilenames = React.useMemo(() => attachedFiles.map((file) => file.filename), [attachedFiles]);
@@ -509,26 +515,28 @@ function ComposerContextRowsView({ draftTarget, isMobile, onOpenAttachment, surf
         }
     }, [t, termOf]);
 
-    const quoteMarks = React.useMemo<ChatQuoteMark[]>(() => {
-        if (!draftTarget) return [];
-        return drafts.flatMap((draft) => (
-            draft.source === 'chat-quote' && draft.fileLabel
-                ? [{
-                    id: draft.id,
-                    messageId: draft.fileLabel,
-                    anchor: draft.anchor ?? legacyChatQuoteAnchor(draft.code),
-                    comment: draft.text,
-                    updateComment: (text: string) => updateDraft(draftTarget, draft.id, { text }),
-                    remove: () => removeDraft(draftTarget, draft.id),
-                }]
-                : []
-        ));
-    }, [draftTarget, drafts, removeDraft, updateDraft]);
-    React.useEffect(() => {
-        if (!quoteHighlights) return;
-        quoteHighlights.publishMarks(quotePublisher, quoteMarks);
-        return () => quoteHighlights.publishMarks(quotePublisher, []);
-    }, [quoteHighlights, quoteMarks, quotePublisher]);
+    const { quoteNumbers, quoteMarks } = React.useMemo(() => {
+        const numbers = new Map<string, number>();
+        const marks: ChatQuoteMark[] = [];
+        if (!draftTarget || !quoteHighlights) return { quoteNumbers: numbers, quoteMarks: marks };
+        for (const draft of drafts) {
+            if (draft.source !== 'chat-quote' || !draft.fileLabel) continue;
+            const number = marks.length + 1;
+            numbers.set(draft.id, number);
+            marks.push({
+                id: draft.id,
+                messageId: draft.fileLabel,
+                anchor: draft.anchor ?? legacyChatQuoteAnchor(draft.code),
+                comment: draft.text,
+                number,
+                readOnly: false,
+                updateComment: (text: string) => updateDraft(draftTarget, draft.id, { text }),
+                remove: () => removeDraft(draftTarget, draft.id),
+            });
+        }
+        return { quoteNumbers: numbers, quoteMarks: marks };
+    }, [draftTarget, drafts, quoteHighlights, removeDraft, updateDraft]);
+    usePublishedChatQuoteMarks(quoteHighlights, quoteMarks);
 
     const composingDraftId = surfaceActive
         ? drafts.filter((draft) => draft.composing).at(-1)?.id ?? null
@@ -636,10 +644,11 @@ function ComposerContextRowsView({ draftTarget, isMobile, onOpenAttachment, surf
                 onRevealQuote={revealable
                     ? () => quoteHighlights.reveal(draft.fileLabel, draft.anchor ?? legacyChatQuoteAnchor(draft.code))
                     : null}
-                onOpenSource={openCommentSource.canOpen(draft) ? () => openCommentSource.open(draft) : null}
+                onOpenSource={!isUnresolvedDiffDraft(draft) && openCommentSource.canOpen(draft) ? () => openCommentSource.open(draft) : null}
                 openSourceLabel={t(opensDiff(draft.origin) ? 'chat.toolPart.openFileDiff' : 'chat.toolPart.openFile')}
                 attachmentFilenames={attachmentFilenames}
                 onOpenScreenshot={draft.screenshot && attachmentFilenames.includes(draft.screenshot) ? () => onOpenAttachment(draft.screenshot ?? '') : null}
+                quoteNumber={quoteNumbers.get(draft.id) ?? null}
             />
         );
     });

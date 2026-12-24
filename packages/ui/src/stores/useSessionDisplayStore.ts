@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { getSettingsSurface } from '@/lib/settings/surface';
 import { getRuntimeKey, isTransientRuntimeKey, subscribeRuntimeEndpointWillChange } from '@/lib/runtime-switch';
+import { isCapacitorApp } from '@/lib/platform';
 import type { SettingsSurface } from '@/lib/settings/registry';
 import {
   clampSessionBatchSize,
@@ -36,16 +37,23 @@ type SessionDisplayStore = {
   keepPinnedInPlace: boolean;
   setKeepPinnedInPlace: (keep: boolean) => void;
   pinnedInWork: boolean;
+  splitByComputer: boolean;
+  setSplitByComputer: (split: boolean) => void;
   sessionBatchSize: number | null;
   setSessionBatchSize: (size: number) => void;
   animatedActivityIndicators: boolean;
   setAnimatedActivityIndicators: (enabled: boolean) => void;
   showChatsSection: boolean;
+  chatsSectionFollowsChats: string | null;
   showWorkSection: boolean;
   showPinnedSection: boolean;
   detailedZoneRows: boolean;
   showSubagentSessions: boolean;
+  showOtherMachines: boolean;
+  showOtherMachinesOwner: string | null;
+  setShowOtherMachines: (show: boolean) => void;
   worktreeNameByBranch: boolean;
+  groupWorktreeSessions: boolean;
   sections: SidebarSectionEntry[];
   pinLists: SidebarPinList[];
   hiddenSections: string[];
@@ -65,6 +73,7 @@ type SessionDisplayStore = {
   setDetailedZoneRows: (detailed: boolean) => void;
   setShowSubagentSessions: (show: boolean) => void;
   setWorktreeNameByBranch: (byBranch: boolean) => void;
+  setGroupWorktreeSessions: (group: boolean) => void;
   setShowArchivedSessions: (show: boolean) => void;
   toggleArchivedSessions: () => void;
   setProjectSortOrder: (order: ProjectSortOrder) => void;
@@ -114,6 +123,10 @@ export const resolveSidebarGrouping = (
 ): ListSessionGrouping => state.sidebarGrouping
   ?? (state.sidebarViewMode === 'timeline' && state.listSessionGrouping === 'time' ? 'time' : 'project');
 
+export const isSplitByComputer = (
+  state: Pick<SessionDisplayStore, 'splitByComputer' | 'projectDisplayMode' | 'sidebarGrouping' | 'sidebarViewMode' | 'listSessionGrouping'>,
+): boolean => state.splitByComputer && (state.projectDisplayMode === 'all' || isCapacitorApp()) && resolveSidebarGrouping(state) === 'project';
+
 export const useSessionDisplayStore = create<SessionDisplayStore>()(
   persist(
     (set) => ({
@@ -134,14 +147,24 @@ export const useSessionDisplayStore = create<SessionDisplayStore>()(
       keepPinnedInPlace: true,
       setKeepPinnedInPlace: (keep) => set({ keepPinnedInPlace: keep }),
       pinnedInWork: false,
+      splitByComputer: false,
+      setSplitByComputer: (split) => set({ splitByComputer: split }),
       sessionBatchSize: null,
       setSessionBatchSize: (size) => set({ sessionBatchSize: clampSessionBatchSize(size) }),
       showChatsSection: true,
+      chatsSectionFollowsChats: null,
       showWorkSection: true,
       showPinnedSection: true,
       detailedZoneRows: getSettingsSurface() === 'mobile',
       showSubagentSessions: true,
+      showOtherMachines: true,
+      showOtherMachinesOwner: null,
+      setShowOtherMachines: (showOtherMachines) => set({
+        showOtherMachines,
+        showOtherMachinesOwner: showOtherMachines ? null : getRuntimeKey(),
+      }),
       worktreeNameByBranch: false,
+      groupWorktreeSessions: true,
       sections: [...DEFAULT_SIDEBAR_SECTIONS],
       pinLists: [],
       hiddenSections: [],
@@ -155,12 +178,13 @@ export const useSessionDisplayStore = create<SessionDisplayStore>()(
       setHiddenPages: (ids) => set({ hiddenPages: sidebarPageIdsSchema.parse(ids), sectionsOwner: getRuntimeKey() }),
       showArchivedSessions: false,
       projectSortOrder: 'manual',
-      setShowChatsSection: (show) => set({ showChatsSection: show }),
+      setShowChatsSection: (show) => set({ showChatsSection: show, chatsSectionFollowsChats: null }),
       setShowWorkSection: (show) => set({ showWorkSection: show }),
       setShowPinnedSection: (show) => set({ showPinnedSection: show }),
       setDetailedZoneRows: (detailed) => set({ detailedZoneRows: detailed }),
       setShowSubagentSessions: (show) => set({ showSubagentSessions: show }),
       setWorktreeNameByBranch: (byBranch) => set({ worktreeNameByBranch: byBranch }),
+      setGroupWorktreeSessions: (group) => set({ groupWorktreeSessions: group }),
       setShowArchivedSessions: (show) => set({ showArchivedSessions: show }),
       toggleArchivedSessions: () => set((state) => ({ showArchivedSessions: !state.showArchivedSessions })),
       setProjectSortOrder: (order) => set({ projectSortOrder: order }),

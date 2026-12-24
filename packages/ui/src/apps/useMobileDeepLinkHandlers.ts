@@ -33,16 +33,20 @@ export function useMobileDeepLinkHandlers({
   isTabletLayout, workspaceAsPanel, setSidebarOpen, setSessionsSheetOpen, setWorkspaceTab, setWorkspaceOpen, setOpenReceivedPage,
   openSurface, openFilesSurface, openChangesSurface, openSettingsSurface, closeSurface, closeGuestPage, closeWorkspace,
 }: MobileShell): () => void {
+  const uncover = React.useCallback((target: 'page' | 'workspace') => {
+    closeAllBackLayers();
+    setOpenReceivedPage(null);
+    closeSurface();
+    if (target === 'page') closeWorkspace();
+    setSessionsSheetOpen(false);
+    useUIStore.getState().setRunOverviewKey(null);
+  }, [closeSurface, closeWorkspace, setOpenReceivedPage, setSessionsSheetOpen]);
   const handlers = React.useMemo(
     () => ({
+      uncover,
       showChat: () => {
-        closeAllBackLayers();
-        setOpenReceivedPage(null);
-        closeSurface();
+        uncover('page');
         closeGuestPage();
-        closeWorkspace();
-        setSessionsSheetOpen(false);
-        useUIStore.getState().setRunOverviewKey(null);
       },
       openSessions: (filter?: SessionsFilter) => {
         if (filter === 'attention') {
@@ -58,6 +62,7 @@ export function useMobileDeepLinkHandlers({
         else setSessionsSheetOpen(true);
       },
       openView: (target: 'files' | 'mcp' | 'instances' | 'update') => {
+        closeAllBackLayers();
         if (target === 'files') {
           openFilesSurface();
           return;
@@ -70,9 +75,11 @@ export function useMobileDeepLinkHandlers({
         openSurface(target);
       },
       openChanges: ({ path, staged }: { path?: string; staged?: boolean } = {}) => {
+        closeAllBackLayers();
         openChangesSurface(path ? { path, staged: staged === true } : null);
       },
       openSettings: (section?: string) => {
+        closeAllBackLayers();
         if (section) useUIStore.getState().setSettingsPage(section as SettingsPage);
         openSettingsSurface(section ? 'page-content' : 'nav');
       },
@@ -87,7 +94,7 @@ export function useMobileDeepLinkHandlers({
     }),
     [
       closeGuestPage, closeSurface, closeWorkspace, isTabletLayout, openChangesSurface, openFilesSurface, openSettingsSurface,
-      openSurface, setOpenReceivedPage, setSessionsSheetOpen, setSidebarOpen, setWorkspaceOpen, setWorkspaceTab, workspaceAsPanel,
+      openSurface, setOpenReceivedPage, setSessionsSheetOpen, setSidebarOpen, setWorkspaceOpen, setWorkspaceTab, uncover, workspaceAsPanel,
     ],
   );
   useDeepLinkHandlers(handlers);

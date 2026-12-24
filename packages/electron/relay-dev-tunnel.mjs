@@ -43,6 +43,7 @@ export const createRelayDevTunnelBridge = ({ createMessageChannel, logger = cons
     const tunnel = tunnels.get(key);
     if (!tunnel) return false;
     tunnels.delete(key);
+    tunnel.webContents?.off?.('destroyed', tunnel.onDestroyed);
     for (const connection of tunnel.connections.values()) connection.close();
     try { tunnel.server.close(); } catch { /* already closing */ }
     onClosed?.({ spaceId: spaceIdOfUpstream(tunnel.upstream), localPort: tunnel.localPort });
@@ -114,9 +115,15 @@ export const createRelayDevTunnelBridge = ({ createMessageChannel, logger = cons
       });
 
       const localPort = await listen(server);
+      const concurrent = tunnels.get(key);
+      if (concurrent) {
+        server.close();
+        return { localPort: concurrent.localPort, reused: true };
+      }
       server.on('error', (error) => logger.warn?.(`[dev-tunnel] relay listener failed: ${error?.message || error}`));
-      tunnels.set(key, { server, connections, localPort, upstream });
-      webContents.once?.('destroyed', () => closeTunnel(key));
+      const onDestroyed = () => closeTunnel(key);
+      tunnels.set(key, { server, connections, localPort, upstream, webContents, onDestroyed });
+      webContents.once?.('destroyed', onDestroyed);
       return { localPort, reused: false };
     },
 

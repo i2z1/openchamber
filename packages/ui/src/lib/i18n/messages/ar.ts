@@ -11,6 +11,7 @@ import { routingI18n } from './routing.i18n';
 import { pluginPanelI18n } from './plugin-panel.i18n';
 import { surfacePanelI18n } from './surface-panel.i18n';
 import { fileArtifactsI18n } from './file-artifacts.i18n';
+import { imageViewerI18n } from './image-viewer.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileDownloadsI18n } from './file-downloads.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
@@ -36,6 +37,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -44,6 +46,7 @@ import { usageAccountSourceI18n } from './usage-account-source.i18n';
 import { heapSnapshotI18n } from './heap-snapshot.i18n';
 import { consoleBudgetsI18n } from './console-budgets.i18n';
 import { imageToolI18n } from './image-tool.i18n';
+import { openCodeVoiceI18n } from './opencode-voice.i18n';
 import { sharePagesI18n } from './share-pages.i18n';
 import { receivedPagesI18n } from './received-pages.i18n';
 import { accountPagesI18n } from './account-pages.i18n';
@@ -93,6 +96,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -248,6 +252,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.message.context.codeCommentFile': 'تعليق على {file}',
   'chat.message.context.chatQuote': 'مقتبس من رسالة سابقة',
   'chat.message.context.showQuoteSource': 'إظهار في الرسالة الأصلية',
+  'chat.message.context.jumpToUserMessage': 'الانتقال إلى رسالة المستخدم',
   'chat.message.context.fileQuote': 'تحديد من {file}',
   'chat.chatInput.chatQuoteContextRemove': 'إزالة اقتباسات المحادثة',
   'chat.chatInput.contextPreview.edit': 'تعديل التعليق',
@@ -556,6 +561,8 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.targetHint': 'ينتظر في قائمة انتظار الرسائل حتى تصبح الجلسة خاملة. خيار استخدام الإعدادات الافتراضية يبقي على اختيارات الجلسة المستهدفة.',
   'sessions.scheduledTasks.editor.targetLoadFailed': 'تعذّر تحميل جلسات هذا المشروع.',
   'sessions.scheduledTasks.editor.targetRetry': 'حاول مرة أخرى',
+  'sessions.scheduledTasks.editor.chatsCatalogFailed': 'تعذّر تحميل النماذج والوكلاء الخاصة بالمحادثات.',
+  'sessions.scheduledTasks.editor.projectRemoved': 'تمت إزالة هذا المشروع، لذا لا يمكن تحميل نماذجه ووكلائه.',
   'sessions.scheduledTasks.editor.targetRequired': 'اختر الجلسة المستهدفة.',
   'sessions.scheduledTasks.editor.target.search': 'البحث في الجلسات',
   'sessions.scheduledTasks.editor.target.empty': 'لا توجد جلسات في هذا المشروع.',
@@ -899,19 +906,19 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.group.pr.mergeable': 'قابل للدمج',
   'sessions.sidebar.group.pr.mergeState': 'حالة الدمج: {state}',
   'sessions.sidebar.group.pr.status.merged': 'تم الدمج',
-  'sessions.sidebar.group.pr.status.readyToMerge': 'جاهز للدمج',
-  'sessions.sidebar.group.pr.status.open': 'PR مفتوح',
-  'sessions.sidebar.group.mr.status.open': 'MR مفتوح',
-  'sessions.sidebar.group.pr.status.mergeConflicts': 'تعارضات دمج',
-  'sessions.sidebar.group.pr.status.mergeBlocked': 'الدمج محظور',
-  'sessions.sidebar.group.pr.status.checksFailing': 'فحوصات فاشلة',
-  'sessions.sidebar.group.pr.status.checksRunning': 'الفحوصات قيد التشغيل',
-  'sessions.sidebar.group.issue.status.open': 'مشكلة مفتوحة',
+  'sessions.sidebar.group.pr.status.readyToMerge': 'جاهز',
+  'sessions.sidebar.group.pr.status.open': 'مفتوح',
+  'sessions.sidebar.group.mr.status.open': 'مفتوح',
+  'sessions.sidebar.group.pr.status.mergeConflicts': 'تعارض',
+  'sessions.sidebar.group.pr.status.mergeBlocked': 'محظور',
+  'sessions.sidebar.group.pr.status.checksFailing': 'فشل',
+  'sessions.sidebar.group.pr.status.checksRunning': 'جارٍ',
+  'sessions.sidebar.group.issue.status.open': 'مفتوحة',
   'sessions.sidebar.group.issue.status.completed': 'مكتملة',
-  'sessions.sidebar.group.issue.status.notPlanned': 'غير مخطط لها',
+  'sessions.sidebar.group.issue.status.notPlanned': 'غير مخطط',
   'sessions.sidebar.group.issue.status.duplicate': 'مكرر',
-  'sessions.sidebar.group.pr.status.draft': 'مسودة PR',
-  'sessions.sidebar.group.mr.status.draft': 'مسودة MR',
+  'sessions.sidebar.group.pr.status.draft': 'مسودة',
+  'sessions.sidebar.group.mr.status.draft': 'مسودة',
   'sessions.sidebar.group.pr.status.closed': 'مغلق',
   'sessions.sidebar.group.empty.noArchivedSessions': 'لا توجد جلسات مؤرشفة بعد.',
   'sessions.sidebar.group.empty.noSessionsInWorkspace': 'لا توجد جلسات في مساحة العمل هذه بعد.',
@@ -974,6 +981,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.sidebar.sessionDialogs.worktree.pathUnavailable': 'مسار شجرة العمل غير متاح.',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedWarning': 'سيتم تجاهل التغييرات غير المودعة.',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning': 'تعذّر التحقق من التغييرات غير المودعة. ستُفقد.',
+  'sessions.sidebar.sessionDialogs.worktree.unpushedSubmodulesWarning': 'ستُفقد الإيداعات التي لم تُدفع في {paths}.',
   'sessions.sidebar.sessionDialogs.actions.deleteRemoteBranch': 'حذف الفرع البعيد',
   'sessions.sidebar.sessionDialogs.actions.remoteBranchInfoUnavailable': 'معلومات الفرع البعيد غير متاحة',
   'sessions.sidebar.sessionDialogs.actions.deleteLocalBranch': 'حذف الفرع المحلي',
@@ -1166,6 +1174,7 @@ export const dict: Record<I18nKey, string> = {
   'gitView.history.renderDiffAnyway': 'العرض على أي حال',
   'gitView.history.title': 'السجل',
   'gitView.history.refresh': 'تحديث',
+  'gitView.list.title': 'قائمة',
   'gitView.graph.title': 'الرسم البياني',
   'gitView.integrate.checking': 'جارٍ التحقق…',
   'gitView.integrate.cherryPickAbortedToast': 'أُلغي الانتقاء (cherry-pick)',
@@ -1230,6 +1239,9 @@ export const dict: Record<I18nKey, string> = {
   'gitView.stashes.description': 'احفظ عمليات التخزين المؤقت (stash) في Git لهذا المستودع واستعدها ونظّفها.',
   'gitView.stashes.empty.list': 'لا توجد عمليات تخزين مؤقت بعد.',
   'gitView.stashes.empty.search': 'لا توجد عمليات تخزين مؤقت مطابقة.',
+  'gitView.stashes.hashActions.multipleStashes': 'يتعذر استخدام حذف وPop أثناء وجود أكثر من stash في القائمة. تطبيق يعيد التغييرات ويُبقي stash.',
+  'gitView.stashes.hashActions.gitTooOld': 'يتطلب حذف وPop إصدار Git 2.33.1 أو أحدث؛ إصدار Git الحالي هو {version}. تطبيق يعيد التغييرات ويُبقي stash.',
+  'gitView.stashes.hashActions.gitVersionUnknown': 'يتعذر استخدام حذف وPop لأنه لم يتم قراءة إصدار Git. يلزم Git 2.33.1 أو أحدث؛ تطبيق يعيد التغييرات ويُبقي stash.',
   'gitView.stashes.includeUntrackedHint': 'تُضمَّن الملفات غير المتتبَّعة تلقائيًا.',
   'gitView.stashes.fileCount': '{count} ملفات',
   'gitView.stashes.fileCountLoading': 'جارٍ عدّ الملفات…',
@@ -1557,6 +1569,8 @@ export const dict: Record<I18nKey, string> = {
   'walkthrough.export.menuAria': 'تصدير جولة الشرح',
   'walkthrough.blocked.noModel.title': 'لا يتوفر نموذج صغير',
   'walkthrough.blocked.noModel.description': 'سجّل الدخول إلى موفر نماذج لإنشاء مراجعة.',
+  'walkthrough.blocked.trustRequired.title': 'يلزم الوثوق بالمجلد',
+  'walkthrough.blocked.trustRequired.description': 'لا يستطيع OpenChamber قراءة النماذج في {directory} حتى تثق في إعداداته. ثق بالمجلد ثم تحقق مرة أخرى.',
   'walkthrough.blocked.emptyDiff.title': 'لا شيء للمراجعة',
   'walkthrough.blocked.emptyDiff.description': 'لا توجد تغييرات في هذا النطاق بعد.',
   'walkthrough.blocked.contextTooSmall.title': 'هذه الفروقات كبيرة جدًا على النموذج الحالي',
@@ -2022,6 +2036,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.extensionWait.title': 'بانتظار {title}',
   'chat.extensionWait.status.waking': 'يوقظ الوكيل',
   'chat.extensionWait.actions.stop': 'إيقاف الانتظار',
+  'chat.extensionWait.actions.stopAll': 'إيقاف الكل',
   'chat.extensionWait.toast.stopFailed': 'تعذّر الوصول إلى الخادم لإيقاف الانتظار. حاول مرة أخرى.',
   'chat.draftDirtyNotice.tooltip': "لديك تغييرات غير مودعة في هذا الفرع.\nقد تتعارض جلسة جديدة معها. قد ترغب في إيداعها أولًا أو استخدام شجرة عمل (worktree) أخرى.",
   'chat.draftDirtyNotice.label': 'تغييرات غير مودعة',
@@ -2487,12 +2502,10 @@ export const dict: Record<I18nKey, string> = {
   'chat.timeline.empty.session': 'لا توجد رسائل في هذه الجلسة بعد',
   'chat.timeline.noTextContent': '[لا يوجد محتوى نصي]',
   'chat.timeline.actions.title': 'الإجراءات',
-  'chat.timeline.actions.revertFromHere': 'التراجع من هنا',
   'chat.timeline.actions.forkFromHere': 'الاشتقاق من هنا',
   'chat.timeline.actions.previousTurn': 'الدور السابق',
   'chat.timeline.actions.latest': 'الأحدث',
   'chat.timeline.help.clickMessage': 'انقر على رسالة للانتقال إليها في المحادثة',
-  'chat.timeline.help.undoToPoint': 'التراجع إلى هذه النقطة (سيُملأ حقل الإدخال بنص الرسالة)',
   'chat.timeline.help.createSessionFromHere': 'إنشاء جلسة جديدة تبدأ من هنا',
   'chat.statusRow.todo.status.inProgress': 'قيد التنفيذ',
   'chat.statusRow.todo.status.pending': 'قيد الانتظار',
@@ -2518,6 +2531,11 @@ export const dict: Record<I18nKey, string> = {
   'chat.revert.toast.redo': 'تمت الإعادة',
   'chat.revert.toast.restored': 'تمت استعادة كل الرسائل',
   'chat.revert.toast.filesUnchanged': 'تم التراجع في المحادثة. لم تتغير الملفات.',
+  "chat.revert.actions.conversationOnly": "إرجاع المحادثة فقط",
+  "chat.revert.actions.conversationAndFiles": "إرجاع المحادثة والملفات",
+  "chat.revert.toast.stagedFiles": "تم تجهيز إرجاع للملفات في هذه الجلسة أو في وكيل فرعي. استعده أو أرسل رسالة جديدة قبل إرجاع المحادثة فقط.",
+  "chat.revert.toast.cascade": "يؤثر هذا الإرجاع في وكلاء فرعيين. لا يستطيع OpenCode إرجاع عدة محادثات معًا بأمان.",
+  "chat.revert.toast.unsupported": "إرجاع المحادثة فقط غير متاح على خادم OpenCode هذا.",
   'chat.revert.toast.failed': 'تعذر التراجع إلى تلك الرسالة',
   'chat.toast.opencodeRestartInterrupted.title': 'انقطعت المحادثة',
   'chat.toast.opencodeRestartInterrupted.description': 'أُعيد تشغيل OpenCode بينما كان الرد لا يزال قيد التنفيذ. أرسل رسالة للمتابعة.',
@@ -2551,7 +2569,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.commandAutocomplete.command.scheduleTaskDescription': 'تحديد مهمة مجدولة عبر حوار موجّه.',
   'chat.chatInput.toast.craftGoalFailed': 'تعذّر بدء صياغة الهدف',
   'chat.chatInput.toast.scheduleTaskFailed': 'تعذّر بدء إعداد المهمة المجدولة',
-  'chat.commandAutocomplete.command.catchUpDescription': 'استعادة السياق: ما كنت تعمل عليه ومن أين تكمل.',
+  'chat.commandAutocomplete.command.catchUpDescription': 'في محادثة جديدة، راجع الجلسات قيد العمل. في محادثة قائمة، يمكن للوكيل رفع التغييرات وإغلاق طلبات السحب والمشكلات ووضع علامة الاكتمال على المحادثة.',
   'chat.commandAutocomplete.command.debugDescription': 'تحقيق موجّه في السبب الجذري للخلل قبل اقتراح إصلاح.',
   'chat.commandAutocomplete.command.weighDescription': 'موازنة 2-3 أساليب مع المفاضلات وتوصية قبل أن تلتزم بأحدها.',
   'chat.commandAutocomplete.command.exploreDescription': 'تعرّف على قاعدة الشيفرة هذه: جولة عامة في البنية والأجزاء الرئيسية.',
@@ -2666,6 +2684,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.messageBody.toast.copied': 'تم النسخ إلى الحافظة',
   'chat.messageBody.actions.savingImage': 'جارٍ حفظ الصورة…',
   'chat.messageBody.actions.saveAsImage': 'حفظ كصورة',
+  'chat.messageBody.actions.copyAsImage': 'نسخ كصورة',
+  'chat.messageBody.actions.saveAndCopyAsImage': 'حفظ الصورة ونسخها',
   'chat.messageSelection.action': 'تحديد الرسائل',
   'chat.messageSelection.count': 'المحدد: {count}',
   'chat.messageSelection.empty': 'لم يُحدَّد شيء',
@@ -2673,6 +2693,8 @@ export const dict: Record<I18nKey, string> = {
   'chat.messageSelection.copyMarkdown': 'نسخ Markdown',
   'chat.messageSelection.copyMarkdownShort': 'Markdown',
   'chat.messageSelection.saveImage': 'حفظ الصورة',
+  'chat.messageSelection.copyImage': 'نسخ الصورة',
+  'chat.messageSelection.saveAndCopyImage': 'حفظ الصورة ونسخها',
   'chat.messageSelection.saveImageShort': 'صورة',
   'chat.messageSelection.selectPrompt': 'تحديد الطلب',
   'chat.messageSelection.selectAnswer': 'تحديد الرد',
@@ -2705,6 +2727,10 @@ export const dict: Record<I18nKey, string> = {
   'chat.messageBody.toast.savePlanFailed': 'تعذّر حفظ الخطة',
   'chat.messageBody.toast.planSaved': 'تم حفظ الخطة',
   'chat.messageBody.toast.imageSaved': 'تم حفظ الصورة',
+  'chat.messageBody.toast.imageCopied': 'تم نسخ الصورة',
+  'chat.messageBody.toast.imageSavedAndCopied': 'تم حفظ الصورة ونسخها',
+  'chat.messageBody.toast.imageCopyFailed': 'تعذّر نسخ الصورة إلى الحافظة',
+  'chat.messageBody.toast.imageSavedCopyFailed': 'تم حفظ الصورة، لكن تعذّر نسخها إلى الحافظة',
   'chat.messageBody.toast.generateImageFailed': 'تعذّر إنشاء الصورة',
   'chat.chatInput.actions.commands': 'الأوامر',
   'chat.chatInput.actions.attachFiles': 'إرفاق ملفات',
@@ -2720,6 +2746,19 @@ export const dict: Record<I18nKey, string> = {
   'chat.chatInput.placeholder.chat': 'خطّط أو ابنِ أو اسأل. @ للإشارة، $ للمهارات، / للأوامر',
   'chat.chatInput.placeholder.chatCompact': 'خطّط أو ابنِ أو اسأل',
   'chat.chatInput.placeholder.selectSession': 'اختر جلسة أو أنشئ واحدة لبدء المحادثة',
+  'voice.chat.mode': 'محادثة',
+  'voice.chat.starting': 'جارٍ البدء…',
+  'voice.chat.speaking': 'أنت تتحدث',
+  'voice.chat.reading': 'الوكيل يتحدث',
+  'voice.chat.working': 'الوكيل يعمل',
+  'voice.chat.failed': 'خطأ صوتي. أعد المحاولة.',
+  'voice.chat.paused': 'الميكروفون مغلق',
+  'voice.chat.listening': 'أستمع · إرسال تلقائي',
+  'voice.chat.stop': 'إيقاف الوكيل',
+  'voice.chat.mute': 'كتم',
+  'voice.chat.resume': 'استئناف',
+  'voice.chat.end': 'إنهاء',
+  'voice.chat.switchHere': 'تحدث هنا',
   'chat.dictation.start': 'بدء الإملاء',
   'chat.dictation.overlayAria': 'الإملاء',
   'chat.dictation.downloadingModel': 'جارٍ تنزيل نموذج الكلام…',
@@ -3830,6 +3869,7 @@ export const dict: Record<I18nKey, string> = {
   'chat.permissionCard.alwaysAllow': 'السماح دائمًا',
   'chat.permissionCard.alwaysAllowPatterns': 'دائمًا: {patterns}',
   'chat.permissionCard.deny': 'رفض',
+  'chat.permissionCard.denyReasonPlaceholder': 'أخبر الوكيل بما يجب فعله بدلاً من ذلك (اختياري)',
   'chat.permissionCard.replaceAll': 'يستبدل كل التكرارات',
   'chat.compaction.running': 'جارٍ ضغط المحادثة',
   'chat.compaction.completed': 'تم ضغط المحادثة',
@@ -4023,6 +4063,7 @@ export const dict: Record<I18nKey, string> = {
   'sessions.scheduledTasks.editor.worktree.hint': 'يحصل كل تشغيل على شجرة عمل وفرع خاصين به.',
   'sessions.scheduledTasks.editor.check.label': 'التشغيل فقط إذا',
   'sessions.scheduledTasks.editor.check.hint': 'يشغّل هذا الأمر في مجلد المشروع قبل كل تشغيل. إذا لم يطبع شيئًا أو انتهى برمز الخروج 1، يتم تخطي التشغيل. وإلا تُضاف مخرجاته إلى الطلب.',
+  'sessions.scheduledTasks.editor.checkOnChange.label': 'التخطي إذا لم تتغير المخرجات منذ آخر طلب أُرسل',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'الفرع المصدر',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': 'تنظيف شجرة العمل بعد التشغيل',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': 'تُحذف شجرة العمل وفرعها عند انتهاء التشغيل.',
@@ -4067,6 +4108,7 @@ export const dict: Record<I18nKey, string> = {
   ...pluginPanelI18n.ar,
   ...surfacePanelI18n.ar,
   ...fileArtifactsI18n.ar,
+  ...imageViewerI18n.ar,
   ...fileContentSearchI18n.ar,
   ...fileDownloadsI18n.ar,
   ...fileEditorAidsI18n.ar,
@@ -4092,6 +4134,7 @@ export const dict: Record<I18nKey, string> = {
   ...sessionWarmingI18n.ar,
   ...sessionCostI18n.ar,
   ...connectionHeartbeatI18n.ar,
+  ...scheduledTaskProjectsI18n.ar,
   ...machineUsageI18n.ar,
   ...openCodeProxyI18n.ar,
   ...workStatusAccountsI18n.ar,
@@ -4100,6 +4143,7 @@ export const dict: Record<I18nKey, string> = {
   ...heapSnapshotI18n.ar,
   ...consoleBudgetsI18n.ar,
   ...imageToolI18n.ar,
+  ...openCodeVoiceI18n.ar,
   ...sharePagesI18n.ar,
   ...receivedPagesI18n.ar,
   ...accountPagesI18n.ar,
@@ -4147,6 +4191,7 @@ export const dict: Record<I18nKey, string> = {
   ...markdownGithubI18n['ar'],
   ...autocompleteScopeI18n['ar'],
   ...chatExchangeI18n['ar'],
+  ...pinnedRowI18n['ar'],
   ...integrateConflictI18n['ar'],
   ...workflowsI18n['ar'],
   ...workflowsPanelI18n['ar'],

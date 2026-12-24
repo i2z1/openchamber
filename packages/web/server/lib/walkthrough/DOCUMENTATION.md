@@ -90,8 +90,16 @@ alongside the walkthrough and matches ids to ids. Two implementations of the
 same hash would have to agree byte-for-byte forever, and the first one to drift
 would silently mis-anchor every stop.
 
-An id is `<scope>:<path>:<sha1(header + body)[:8]>`, with a `-2`, `-3`, … suffix
-for byte-identical hunks repeated inside one file.
+An id is `<scope>:<key>:<sha1(header + body)[:8]>`, with a `-2`, `-3`, … suffix
+for byte-identical hunks repeated inside one file. The key is git's text for the
+file's name (`caf\303\251.ts` for `café.ts`, see `../git/DOCUMENTATION.md`).
+Each hunk also carries it as `fileKey`, and the panel groups a file's hunks and
+counts the files of a step by it, because two files can show the same name.
+
+The optional `legacyPath` records the earlier parser's exact spelling for
+migration. It is sent only for a readable file with a unique mapping across
+the diff, including files with no hunks. A rename, copy or conflicting
+spelling leaves the earlier record alone.
 
 The model never sees an id. The digest gives every hunk a request-local alias
 (`h1`, `h2`, …), which costs fewer tokens than an id and cannot be plausibly
@@ -198,7 +206,9 @@ for that one file as the provider has it: the base side at the PR's merge base, 
 head side at the PR head. This is how the comparison view expands collapsed
 context for a PR: its patch arrives at fixed context and its commits may not be
 on disk, so the working tree is never read. Files above 5 MB answer `413`
-(`code: 'file-too-large'`).
+(`code: 'file-too-large'`). With `binary=true` the sides are `data:` URLs, and
+`originalBlob` / `modifiedBlob` carry their Git blob ids (`null` for a side without
+one), which the client matches to the `index` line of the patch it shows.
 
 ## No truncation
 
@@ -282,6 +292,12 @@ with no usable login (OpenCode's catalog reports the model as not enabled).
 present it as selected, and generation maps the same code to HTTP 401. The UI
 disables Generate and keeps the picker on authenticated providers only — it does
 not surface a raw auth error or a special login blocker for this case.
+
+A folder trust refusal during model resolution is its own readiness
+(`reason: 'trust-required'`, with the refused directory) rather than `no-model`:
+the catalog answer never arrived, and the panel can offer the trust prompt for
+that folder instead of telling the user to sign in. A folder that loses trust
+after readiness refuses generation with the same code and directory (HTTP 403).
 
 ## Output language
 
@@ -500,7 +516,7 @@ files never reach the model and carry none.
 Opening the panel is a `GET` that runs the whole git pipeline, so it is kept as
 cheap as the data allows:
 
-- Untracked files come from `listUntrackedPaths` (a plain `ls-files`) rather
+- Untracked files come from `listUntrackedPaths` (`ls-files -z`) rather
   than `getStatus`, which also computes ahead/behind, diff stats, and merge
   state — roughly 180ms of work for an answer this module discards.
 - Their diffs go through `getUntrackedDiffs`, which resolves the repository once

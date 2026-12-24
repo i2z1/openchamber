@@ -13,6 +13,7 @@ import { createPairedEnrolments, ENROLMENT_CLAIM_ROUTE, registerEnrolmentClaimRo
 import { MACHINE_ACCESS_ROUTE, type MachineAccess } from './machine-access.js';
 import { registerMachineIntakeRoutes } from './intake.js';
 import type { MoveSessionAccess } from './move-participant.js';
+import { registerHubSecretRoutes, registerMachineSecretRoutes } from './secret-answer.js';
 import { createMachineWork, type MachineWorkDependencies } from './server.js';
 
 export { createOpenCodeMoveAccess } from './opencode-move.js';
@@ -28,6 +29,7 @@ export interface MachineWorkExtensionDependencies {
   broadcast: AccountConsentDependencies['broadcast'];
   machineAccess: Pick<MachineAccess, 'registerRoutes'>;
   personDevice: boolean;
+  secrets: Parameters<typeof registerMachineSecretRoutes>[2]['secrets'];
 }
 
 const accountEmailOf = (account: Pick<OpenChamberAccountRuntime, 'status'>) => {
@@ -35,7 +37,7 @@ const accountEmailOf = (account: Pick<OpenChamberAccountRuntime, 'status'>) => {
   return status.available ? status.accounts[0]?.email ?? null : null;
 };
 
-export const machineWorkExtension = ({ accountKeys, validateDirectory, sessions, registerProject, accountRuntime, clientOfToken, broadcast, machineAccess, personDevice }: MachineWorkExtensionDependencies) => (hub: MachinesHubAccess): MachinesExtension => {
+export const machineWorkExtension = ({ accountKeys, validateDirectory, sessions, registerProject, accountRuntime, clientOfToken, broadcast, machineAccess, personDevice, secrets }: MachineWorkExtensionDependencies) => (hub: MachinesHubAccess): MachinesExtension => {
   const work = createMachineWork({
     requestNode: hub.requestNode,
     prepareMachineFileSeal: hub.prepareMachineFileSeal,
@@ -67,13 +69,22 @@ export const machineWorkExtension = ({ accountKeys, validateDirectory, sessions,
     renewAccountNode: accountMachines?.renew,
     hiddenSources: accountMachines ? [] : ['account'],
     registerRoutes: (app, express) => {
+      registerHubSecretRoutes(app, express, {
+        requestNode: hub.requestNode,
+        prepareMachineFileSeal: hub.prepareMachineFileSeal,
+        hubOf: identifyHubCaller,
+        knownNodes: hub.knownNodes,
+        liveOf: hub.liveOfNode,
+        demandStatus: hub.demandNodeStatus,
+      });
+      registerMachineSecretRoutes(app, express, { secrets, hubOf: identifyHubCaller, openSealed: hub.openMachineFilePayload });
       if (!accountMachines || !consent) {
         answerAccountsOff(app, `${NODES_ROUTE}/account-machines`);
         answerAccountsOff(app, ACCOUNT_CONSENT_ROUTE);
         answerAccountsOff(app, MACHINE_ACCESS_ROUTE);
         answerAccountsOff(app, ENROLMENT_CLAIM_ROUTE);
         work.registerRoutes(app, express);
-        registerMachineIntakeRoutes(app, { express, registerProject, readProjects: hub.readProjectPaths });
+        registerMachineIntakeRoutes(app, { express, registerProject });
         return;
       }
       app.get(`${NODES_ROUTE}/account-machines`, async (_req, res) => {
@@ -100,7 +111,7 @@ export const machineWorkExtension = ({ accountKeys, validateDirectory, sessions,
       registerEnrolmentClaimRoute(app, { express, keys: accountKeys, identity: hub.getRelayIdentity, hubOf: identifyHubCaller, hubConsents: consent.hubConsents });
       machineAccess.registerRoutes(app, express, clientOfToken);
       work.registerRoutes(app, express);
-      registerMachineIntakeRoutes(app, { express, registerProject, readProjects: hub.readProjectPaths });
+      registerMachineIntakeRoutes(app, { express, registerProject });
     },
   };
 };

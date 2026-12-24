@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
-import { audioCaptureConstraints } from '../audio-input-constraints';
 import { everyDelay } from '../timing/everyDelay';
+import { openMicrophone, rescueSilentMicrophone, stopTracks, type SilenceRescue } from '@/lib/microphone';
+import { getClientPlatform } from '@/lib/platform';
+import { holdDictation } from './dictationHold';
 
 export interface DictationAudioSourceConfig {
+    onFrame?: (samples: Int16Array) => void;
     onPcmSegment: (base64Pcm: string) => void;
     onError?: (error: Error) => void;
 }
@@ -11,7 +14,8 @@ export interface DictationAudioSourceConfig {
 export type DictationLevelListener = (level: number) => void;
 
 export interface DictationAudioSource {
-    start: () => Promise<boolean>;
+    start: (stream?: MediaStream) => Promise<boolean>;
+    detachStream: () => MediaStream | undefined;
     stop: () => Promise<void>;
     subscribeLevel: (listener: DictationLevelListener) => () => void;
 }
@@ -74,7 +78,7 @@ const concatInt16 = (a: Int16Array, b: Int16Array): Int16Array => {
     return out;
 };
 
-const int16ToBase64 = (pcm: Int16Array): string => {
+export const int16ToBase64 = (pcm: Int16Array): string => {
     const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
     let binary = '';
     for (let i = 0; i < bytes.length; i++) {
@@ -90,6 +94,7 @@ interface CaptureGraph {
     processor: ScriptProcessorNode | null;
     gain: GainNode | null;
     started: boolean;
+    rescue?: SilenceRescue;
     lastAudioAt: number;
     watchdog: (() => void) | null;
 }
@@ -114,16 +119,6 @@ const safeDisconnect = (node: AudioNode | null): void => {
     } catch {
         // no-op
     }
-};
-
-const stopTracks = (stream: MediaStream | null): void => {
-    stream?.getTracks().forEach((track) => {
-        try {
-            track.stop();
-        } catch {
-            // no-op
-        }
-    });
 };
 
 export const isDictationCaptureSupported = (): boolean => {
@@ -151,6 +146,8 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
     }, []);
 
     const onPcmSegmentRef = useRef(config.onPcmSegment);
+    const frameRef = useRef(config.onFrame);
+    frameRef.current = config.onFrame;
     const onErrorRef = useRef(config.onError);
     useEffect(() => {
         onPcmSegmentRef.current = config.onPcmSegment;
@@ -159,12 +156,14 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
 
     const graphRef = useRef<CaptureGraph>(emptyGraph());
     const pendingRef = useRef<Int16Array>(new Int16Array(0));
+    const releaseHoldRef = useRef<(() => void) | null>(null);
     const userActiveRef = useRef(false);
     const recoveringRef = useRef(false);
     const recoveriesRef = useRef(0);
 
     const teardownGraph = useCallback((graph: CaptureGraph) => {
         graph.started = false;
+        graph.rescue?.stop();
         if (graph.watchdog) {
             graph.watchdog();
             graph.watchdog = null;
@@ -189,6 +188,8 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
 
     const failCapture = useCallback((error: Error) => {
         userActiveRef.current = false;
+        releaseHoldRef.current?.();
+        releaseHoldRef.current = null;
         const graph = graphRef.current;
         graphRef.current = emptyGraph();
         teardownGraph(graph);
@@ -196,7 +197,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
         onErrorRef.current?.(error);
     }, [emitLevel, teardownGraph]);
 
-    const startOnce = useCallback(async (): Promise<'ok' | 'cancelled'> => {
+    const startOnce = useCallback(async (existing?: MediaStream): Promise<'ok' | 'cancelled'> => {
         const AudioContextCtor = getAudioContextCtor();
         if (!AudioContextCtor) {
             throw new Error('AudioContext unavailable');
@@ -210,9 +211,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
             const resumed = context.state === 'suspended'
                 ? context.resume().catch(() => undefined)
                 : Promise.resolve();
-            const acquired = navigator.mediaDevices.getUserMedia({
-                audio: audioCaptureConstraints(),
-            }).then((stream) => {
+            const acquired = (existing ? Promise.resolve(existing) : openMicrophone()).then((stream) => {
                 graph.stream = stream;
                 return stream;
             });
@@ -223,16 +222,40 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
                 return 'cancelled';
             }
 
-            const source = context.createMediaStreamSource(stream);
-            const processor = context.createScriptProcessor(4096, 1, 1);
+            const processor = context.createScriptProcessor(frameRef.current ? 1024 : 4096, 1, 1);
             const gain = context.createGain();
             gain.gain.value = 0;
 
-            graph.source = source;
             graph.processor = processor;
             graph.gain = gain;
             graph.started = true;
             graph.lastAudioAt = Date.now();
+            const ended = () => {
+                if (userActiveRef.current && graphRef.current === graph) {
+                    void recoverRef.current(graph);
+                }
+            };
+            const interrupted = () => {
+                if (graph.started) onErrorRef.current?.(new Error('Microphone interrupted'));
+            };
+            const attach = (next: MediaStream | null) => {
+                safeDisconnect(graph.source);
+                graph.stream = next;
+                graph.source = next && context.createMediaStreamSource(next);
+                if (!next) return;
+                for (const track of next.getTracks()) track.onended = ended;
+                if (frameRef.current) {
+                    for (const track of next.getAudioTracks()) track.onmute = interrupted;
+                }
+                graph.source?.connect(processor);
+            };
+            const rescue = rescueSilentMicrophone({ stream, sampleRate: context.sampleRate, onStream: attach, onLost: interrupted });
+            graph.rescue = rescue;
+            if (frameRef.current) {
+                context.onstatechange = () => {
+                    if (context.state !== 'running') interrupted();
+                };
+            }
 
             processor.onaudioprocess = (event) => {
                 if (!graph.started) {
@@ -240,6 +263,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
                 }
                 graph.lastAudioAt = Date.now();
                 const input = event.inputBuffer.getChannelData(0);
+                rescue.hear(input);
 
                 let sumSquares = 0;
                 for (let i = 0; i < input.length; i++) {
@@ -249,6 +273,10 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
                 emitLevel(Math.min(1, Math.max(0, rms * 2)));
 
                 const next = resampleToPcm16(input, context.sampleRate, OUTPUT_RATE);
+                if (frameRef.current) {
+                    frameRef.current(next);
+                    return;
+                }
                 pendingRef.current = concatInt16(pendingRef.current, next);
 
                 while (pendingRef.current.length >= CHUNK_SAMPLES) {
@@ -258,18 +286,10 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
                 }
             };
 
-            for (const track of stream.getAudioTracks()) {
-                track.addEventListener('ended', () => {
-                    if (userActiveRef.current && graphRef.current === graph) {
-                        void recoverRef.current(graph);
-                    }
-                });
-            }
-
-            source.connect(processor);
+            attach(stream);
             processor.connect(gain);
-            gain.connect(context.destination);
-
+            gain.connect(getClientPlatform() === 'ios' ? context.createMediaStreamDestination() : context.destination);
+            releaseHoldRef.current ??= holdDictation();
             graph.watchdog = everyDelay(STALL_CHECK_MS, () => {
                 if (!userActiveRef.current || graphRef.current !== graph || !graph.started) {
                     return;
@@ -327,7 +347,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
         recoverRef.current = recover;
     }, [recover]);
 
-    const start = useCallback(async (): Promise<boolean> => {
+    const start = useCallback(async (existing?: MediaStream): Promise<boolean> => {
         if (graphRef.current.started || graphRef.current.context) {
             return false;
         }
@@ -343,7 +363,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
         userActiveRef.current = true;
         recoveriesRef.current = 0;
         pendingRef.current = new Int16Array(0);
-        const outcome = await startOnce();
+        const outcome = await startOnce(existing);
         return outcome === 'ok';
     }, [startOnce]);
 
@@ -351,6 +371,8 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
         const graph = graphRef.current;
         graphRef.current = emptyGraph();
         userActiveRef.current = false;
+        releaseHoldRef.current?.();
+        releaseHoldRef.current = null;
         teardownGraph(graph);
         emitLevel(0);
         const pending = pendingRef.current;
@@ -370,10 +392,20 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
 
     return useMemo(
         () => ({
-            start: async () => {
+            detachStream: () => {
+                const graph = graphRef.current;
+                if (!graph.started || !graph.stream) return;
+                const stream = graph.stream;
+                graph.stream = null;
+                return stream;
+            },
+            start: async (existing?: MediaStream) => {
                 try {
-                    return await start();
+                    const started = await start(existing);
+                    if (!started && existing) stopTracks(existing);
+                    return started;
                 } catch (err) {
+                    if (existing) stopTracks(existing);
                     const normalized = err instanceof Error ? err : new Error(String(err));
                     onErrorRef.current?.(normalized);
                     throw normalized;

@@ -348,7 +348,7 @@ export const sanitizeSessionListItem = <Session>(session: Session) => {
   return sanitized;
 };
 
-const sanitizeSessionListPayload = <Payload>(payload: Payload) => {
+export const sanitizeSessionListPayload = <Payload>(payload: Payload) => {
   if (Array.isArray(payload)) {
     return payload.map((session) => sanitizeSessionListItem(session));
   }
@@ -862,8 +862,8 @@ export const registerOpenCodeProxy = (app: Application, deps: OpenCodeProxyDepen
       }
 
       res.setHeader('content-type', result.contentType);
-      const visible = rootsOnlyWhenAsked(req.get('x-openchamber-roots-only'), hiddenSessions ? hiddenSessions.filterSessionList(result.payload) : result.payload);
-      const hostList = await overlayOwnedStateOnList(sanitizeSessionListPayload(visible));
+      const visible = hiddenSessions ? hiddenSessions.filterSessionList(result.payload) : result.payload;
+      const hostList = rootsOnlyWhenAsked(req.get('x-openchamber-roots-only'), await overlayOwnedStateOnList(sanitizeSessionListPayload(visible)));
       res.json(page.merge && mergeSpaceSessionList ? await mergeSpaceSessionList(hostList, page.limit, page.machineId) : hostList);
     } catch (error) {
       const status = sessionRouteErrorStatus(error);

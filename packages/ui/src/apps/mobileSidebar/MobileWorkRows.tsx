@@ -20,6 +20,7 @@ import { LeadAvatarIcon } from '@/components/session/LeadAvatarIcon';
 import { openLeadAppearance } from '@/components/session/leadAppearanceRequest';
 import { SpaceStatusMark } from '@/components/session/spaces/SpaceStatus';
 import { MachineStatusMark } from '@/components/session/sidebar/works/MachineStatus';
+import { UnderMachineContext } from '@/components/session/sidebar/works/underMachine';
 import { MenuAvailability } from '@/components/ui/menu-availability';
 import { useSpacesStore } from '@/lib/spaces/spaces-store';
 import { useI18n } from '@/lib/i18n';
@@ -83,7 +84,8 @@ export const MobileWorktreeRow: React.FC<{
   const stateMark = worktreeRemoving || finishing
     ? <Spinner className="size-3" />
     : activityState ? <CollapsedActivityIndicator state={activityState} /> : null;
-  const machineMark = machineLocation
+  const underMachine = React.useContext(UnderMachineContext);
+  const machineMark = machineLocation && !underMachine
     ? <Icon name="server" className="size-3.5 shrink-0 text-muted-foreground" aria-hidden={false} role="img" aria-label={t('sessions.sidebar.group.machineNamed', { machine: machineLocation.name })} />
     : null;
   const branchMark = space ? (
@@ -204,7 +206,7 @@ export const MobileWorktreeRow: React.FC<{
   }
 
   const slots = (work.workAction ? 1 : 0) + (work.canRename ? 1 : 0) + (space ? 1 : 0) + (work.canPin ? 1 : 0) + (work.canArchive ? 1 : 0) + (work.canDeleteWorktree ? 1 : 0);
-  const pinWork = () => requestPinTo({ current: work.pinList, pin: (list) => { void work.setPin(true, list); }, unpin: () => { void work.setPin(false); } });
+  const pinWork = () => requestPinTo({ unpinLabel: t('sessions.sidebar.work.menu.unpin'), current: work.pinList, pin: (list) => { void work.setPin(true, list); }, unpin: () => { void work.setPin(false); } });
   const menu = (
     <MenuAvailability reason={work.unavailable}>
       {work.canMarkUnread ? (

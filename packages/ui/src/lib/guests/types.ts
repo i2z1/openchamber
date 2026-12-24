@@ -5,9 +5,12 @@ import type {
   GuestBlockContribution,
   GuestCapability,
   GuestCommandContribution,
+  GuestIconPack,
   GuestLinkAction,
+  GuestSettingsSection,
   GuestSurfaceDock,
   GuestToolContribution,
+  OpenCodePluginOptionField,
   PublicService,
   PublicGuestCapabilities,
   PublicIntegration,
@@ -45,6 +48,7 @@ export type InstalledGuest = {
   statusDefaultExpanded?: boolean;
   statusRequiresProject?: boolean;
   integration?: PublicIntegration;
+  settings?: GuestSettingsSection[];
   filesystem?: string[];
   origins?: string[];
   urlSchemes?: string[];
@@ -60,7 +64,9 @@ export type InstalledGuest = {
   marks?: true;
   skills?: true;
   opencodePlugin?: true;
+  opencodePluginOptions?: OpenCodePluginOptionField[];
   providerLogos?: Record<string, string>;
+  iconPacks?: GuestIconPack[];
   mentions?: { label: string };
   links?: PublicGuestLinks;
   needsConfiguration?: string;
@@ -75,6 +81,7 @@ export type InstalledGuest = {
   source?: GuestSource;
   path?: string | null;
   enabled?: boolean;
+  notifyEnabled?: boolean;
   folders?: string[];
   origin?: GuestGitOrigin;
   update?: GuestUpdate;

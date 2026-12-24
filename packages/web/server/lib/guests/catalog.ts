@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { GUEST_PROVIDER_LOGO_BYTES_MAX, hasGuestPage, requestedGuestCapabilities, resolveAttachEntry, resolveAttachMode, resolvePageEntry, resolvePageMobile, resolveStatusSectionEntry, resolveStatusSectionSource, toPublicNotifications,
-  toPublicQuota, toPublicTracker, toPublicService, toPublicSessionEvents, toPublicSourceControl, toPublicIntegration, toPublicWaits } from '@openchamber/sdk';
+import { GUEST_PROVIDER_LOGO_BYTES_MAX, hasGuestPage, requestedGuestCapabilities, resolveAttachEntry, resolveAttachMode, resolveOpenCodePluginEntry, resolveOpenCodePluginOptionFields, resolvePageEntry, resolvePageMobile, resolveStatusSectionEntry, resolveStatusSectionSource, toPublicNotifications,
+  isGuestApproved, toPublicQuota, toPublicTracker, toPublicService, toPublicSessionEvents, toPublicSourceControl, toPublicIntegration, toPublicWaits } from '@openchamber/sdk';
 import { parseManifestJson } from '@openchamber/sdk/schemas';
 
 import { listRelativeGuestScriptHrefs, resolveGuestHtmlRelativePath } from './html-tokens.js';
@@ -11,13 +11,16 @@ import { enterpriseBlockedCapabilities } from './enterprise.js';
 import { readEnterprisePolicy } from '../enterprise-mode.js';
 import { recoverGuestCheckouts, recoverIdleGuestCheckouts } from './checkout-swap.js';
 import { ensureGuestStorageIds, onExtensionStoreWrite, readExtensionStore, type ExtensionStore } from './persist.js';
+import { pinLegacyInstallations } from './installation-owners.js';
 import { buildPublicSocketBindings } from './sockets.js';
 import { isReservedBuiltInId, readBuiltInRegistry } from './builtins.js';
 import { resolveOpenCodePluginFolder } from './opencode-plugin.js';
 import { toPublicLinks } from './links.js';
-import type { GuestCapability } from '@openchamber/sdk';
+import type { GuestCapability, OpenCodePluginOptionField } from '@openchamber/sdk';
 import type { GuestPackage, GuestRecord } from './contracts.js';
-import { hasErrorCode, hasErrorMessage, isString } from './input-guards.js';
+import { hasErrorCode, hasErrorMessage } from './input-guards.js';
+import { inspectGuestIconPacks, resolveGuestAssetPath } from './package-assets.js';
+export { resolveGuestServedFile } from './package-assets.js';
 
 const builtInsByStore = new Map<string, Awaited<ReturnType<typeof readBuiltInRegistry>>>();
 
@@ -34,16 +37,6 @@ export const registerBuiltInGuests = async ({ persistPath, root }: { persistPath
 
 const PANEL_ID = /^[a-z][a-z0-9-]*$/;
 
-const MIME_BY_EXT = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.json': 'application/json',
-  '.png': 'image/png',
-};
-const isGuestAssetExtension = (extension: string): extension is keyof typeof MIME_BY_EXT => extension in MIME_BY_EXT;
-
 export const isGuestPanelId = (value: unknown): value is string => typeof value === 'string' && PANEL_ID.test(value);
 
 const isGuestPackageFolder = async (packageRoot: string, relativePath: string) => {
@@ -54,70 +47,6 @@ const isGuestPackageFolder = async (packageRoot: string, relativePath: string) =
   } catch {
     return false;
   }
-};
-
-export const resolveGuestAssetPath = async (packageRoot: string, relativePath: string | undefined) => {
-  if (!isString(relativePath) || relativePath.includes('\0') || relativePath.includes('\\')) {
-    return null;
-  }
-  const segments = relativePath.split('/');
-  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
-    return null;
-  }
-  if (relativePath.startsWith('/') || relativePath.includes('://')) {
-    return null;
-  }
-
-  const rootReal = await fs.realpath(packageRoot);
-  const candidate = path.resolve(rootReal, ...segments);
-  if (candidate !== rootReal && !candidate.startsWith(rootReal + path.sep)) {
-    return null;
-  }
-
-  try {
-    const resolved = await fs.realpath(candidate);
-    if (resolved !== rootReal && !resolved.startsWith(rootReal + path.sep)) {
-      return null;
-    }
-    const stat = await fs.stat(resolved);
-    if (!stat.isFile()) {
-      return null;
-    }
-    return resolved;
-  } catch {
-    return null;
-  }
-};
-
-export const guestAssetContentType = (filePath: string) => {
-  const extension = path.extname(filePath).toLowerCase();
-  return isGuestAssetExtension(extension) ? MIME_BY_EXT[extension] ?? null : null;
-};
-
-const isGuestFrameContentType = (contentType: string) => (
-  contentType.startsWith('text/html') || contentType.startsWith('text/javascript')
-);
-
-export const resolveGuestServedFile = async (packageRoot: string, relativePath: string, { hasRuntime = true } = {}) => {
-  const filePath = await resolveGuestAssetPath(packageRoot, relativePath);
-  const contentType = filePath ? guestAssetContentType(filePath) : null;
-  if (contentType && !hasRuntime && isGuestFrameContentType(contentType)) {
-    return null;
-  }
-  if (filePath && contentType) {
-    return { filePath, contentType };
-  }
-  if (!hasRuntime || !relativePath.endsWith('.js')) {
-    return null;
-  }
-  const tsPath = await resolveGuestAssetPath(packageRoot, `${relativePath.slice(0, -3)}.ts`);
-  if (!tsPath) {
-    return null;
-  }
-  return {
-    filePath: `${tsPath.slice(0, -3)}.js`,
-    contentType: MIME_BY_EXT['.js'],
-  };
 };
 
 export const resolveGuestPackageRoot = async (rawPath: string | null | undefined) => {
@@ -307,6 +236,7 @@ export const inspectGuestPackage = async (packageRoot: string, { openchamberVers
   if (parsed.manifest.contributes.capabilities?.length) {
     guest.capabilities = [...parsed.manifest.contributes.capabilities];
   }
+  if (parsed.manifest.contributes.settings) guest.settings = parsed.manifest.contributes.settings;
   if (parsed.manifest.contributes.integration) {
     guest.integration = parsed.manifest.contributes.integration;
   }
@@ -336,6 +266,12 @@ export const inspectGuestPackage = async (packageRoot: string, { openchamberVers
       }
     }
     guest.providerLogos = { ...providerLogos };
+  }
+  const iconPackPaths = parsed.manifest.contributes.iconPacks;
+  if (iconPackPaths) {
+    const inspected = await inspectGuestIconPacks(packageRoot, iconPackPaths);
+    if (!inspected.ok) return inspected;
+    guest.iconPacks = inspected.packs;
   }
   if (parsed.manifest.contributes.service) {
     const serviceEntry = await resolveGuestAssetPath(packageRoot, parsed.manifest.contributes.service.entry);
@@ -387,7 +323,8 @@ export const inspectGuestPackage = async (packageRoot: string, { openchamberVers
     guest.skills = parsed.manifest.contributes.skills;
   }
   if (parsed.manifest.contributes.opencodePlugin) {
-    if (!await resolveOpenCodePluginFolder(fs, packageRoot, parsed.manifest.contributes.opencodePlugin)) {
+    const pluginEntry = resolveOpenCodePluginEntry(parsed.manifest.contributes.opencodePlugin);
+    if (!pluginEntry || !await resolveOpenCodePluginFolder(fs, packageRoot, pluginEntry)) {
       return { ok: false, code: 'invalid-opencode-plugin' };
     }
     guest.opencodePlugin = parsed.manifest.contributes.opencodePlugin;
@@ -426,6 +363,7 @@ export type PublicGuest = Omit<GuestRecord, 'source' | 'packageRoot' | 'service'
   source: string | undefined;
   path: string | null;
   enabled: boolean;
+  notifyEnabled?: boolean;
   service?: NonNullable<ReturnType<typeof toPublicService>>;
   sourceControl?: ReturnType<typeof toPublicSourceControl>;
   sessionEvents?: ReturnType<typeof toPublicSessionEvents>;
@@ -438,6 +376,7 @@ export type PublicGuest = Omit<GuestRecord, 'source' | 'packageRoot' | 'service'
   capabilities?: { requested: GuestCapability[]; granted: GuestCapability[] };
   skills?: true;
   opencodePlugin?: true;
+  opencodePluginOptions?: OpenCodePluginOptionField[];
   sessionControl?: { content: boolean };
   mentions?: { label: string };
   toolLinkSettings?: Record<string, string>;
@@ -454,6 +393,9 @@ export const toPublicGuest = (guest: GuestRecord, toolLinkSettings: Record<strin
     path: guest.path ?? null,
     enabled: guest.enabled !== false,
   };
+  if (guest.notifyEnabled === true) {
+    row.notifyEnabled = true;
+  }
   if (guest.enterpriseBlocked?.length) {
     row.enterpriseBlocked = [...guest.enterpriseBlocked];
   }
@@ -505,6 +447,7 @@ export const toPublicGuest = (guest: GuestRecord, toolLinkSettings: Record<strin
   if (attach === 'dialog' && guest.attachEntry) {
     row.attachEntry = guest.attachEntry;
   }
+  if (guest.settings) row.settings = guest.settings;
   if (guest.integration) {
     row.integration = toPublicIntegration(guest.integration);
   }
@@ -537,6 +480,9 @@ export const toPublicGuest = (guest: GuestRecord, toolLinkSettings: Record<strin
   }
   if (guest.providerLogos) {
     row.providerLogos = { ...guest.providerLogos };
+  }
+  if (guest.iconPacks) {
+    row.iconPacks = guest.iconPacks;
   }
   const granted = Array.isArray(guest.capabilityGrants) ? guest.capabilityGrants : [];
   row.capabilities = {
@@ -586,6 +532,16 @@ export const toPublicGuest = (guest: GuestRecord, toolLinkSettings: Record<strin
   }
   if (guest.opencodePlugin) {
     row.opencodePlugin = true;
+    const optionFields = resolveOpenCodePluginOptionFields(guest.opencodePlugin);
+    if (optionFields.length > 0) {
+      row.opencodePluginOptions = optionFields.map((field) => {
+        const copy = { ...field };
+        if (field.choices) {
+          copy.choices = field.choices.map((choice) => ({ ...choice }));
+        }
+        return copy;
+      });
+    }
   }
   if (guest.mentions) {
     row.mentions = { label: guest.mentions.label };
@@ -678,6 +634,10 @@ export const listInstalledGuests = async ({ persistPath, underCheckoutLock = fal
   if (recovered.length > 0) invalidateGuestCatalog(persistPath);
   for (const id of recovered) recoveryListeners.get(persistPath)?.(id);
   const version = persistPath ? catalogVersionOf(persistPath) : 0;
+  if (stored.paths.some((root) => !stored.installedIds?.[root])) {
+    await pinLegacyInstallations(persistPath);
+    stored = await readExtensionStore(persistPath);
+  }
   const guests = await listInstalledGuestsUncached(persistPath, stored);
   if (!repairPins && persistPath && catalogVersionOf(persistPath) === version) {
     catalogCache.set(persistPath, { guests, publication, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS });
@@ -710,6 +670,7 @@ const listInstalledGuestsUncached = async (persistPath: string, stored: Extensio
         ...withSource(guest, 'bundled', null),
         capabilityGrants: requestedGuestCapabilities(guest),
         enabled: !stored.disabledGuests?.[guest.id],
+        notifyEnabled: stored.notifyEnabledGuests?.[guest.id] === true,
         folders: stored.guestFolders?.[guest.id],
         socketBindings,
         storageDescriptor: { id: guest.id, storedPath: null, builtIn: true },
@@ -717,12 +678,18 @@ const listInstalledGuestsUncached = async (persistPath: string, stored: Extensio
     }
   }
   for (const storedPath of stored.paths) {
+    const installedId = stored.installedIds?.[storedPath];
+    if (!installedId) continue;
     const root = await resolveGuestPackageRoot(storedPath);
     if (!root) {
       continue;
     }
     const loaded = await loadGuestFromPackageRoot(root, { skipEngineCheck: true });
     const previous = lastLoadedGuests.get(root);
+    if ((loaded ?? previous?.guest)?.id !== installedId) {
+      lastLoadedGuests.delete(root);
+      continue;
+    }
     if (loaded) lastLoadedGuests.set(root, { guest: loaded, unloaded: false });
     else if (previous) lastLoadedGuests.set(root, { guest: previous.guest, unloaded: true });
     const guest = loaded ?? previous?.guest;
@@ -750,6 +717,7 @@ const listInstalledGuestsUncached = async (persistPath: string, stored: Extensio
         guestGrantScope(guest),
       ),
       enabled: !stored.disabledGuests?.[guest.id],
+      notifyEnabled: stored.notifyEnabledGuests?.[guest.id] === true,
       folders: stored.guestFolders?.[guest.id],
       socketBindings,
       revision: packageRevisions.get(persistPath)?.get(guest.id) ?? 0,
@@ -778,4 +746,14 @@ export const findInstalledGuest = async (id: string, persistPath: string) => {
   }
   const guests = await listInstalledGuests({ persistPath });
   return guests.find((guest) => guest.id === id) ?? null;
+};
+
+export const hasAvailableGuestIcon = async (persistPath: string, guestId: string, packId: string, iconId: string): Promise<boolean> => {
+  const guests = await listInstalledGuests({ persistPath });
+  const guest = guests.find((candidate) => candidate.id === guestId);
+  if (!guest || guest.enabled === false || !isGuestApproved({ requested: requestedGuestCapabilities(guest), granted: guest.capabilityGrants })) {
+    return false;
+  }
+  const pack = guest.iconPacks?.find((candidate) => candidate.id === packId);
+  return pack !== undefined && Object.hasOwn(pack.icons, iconId);
 };

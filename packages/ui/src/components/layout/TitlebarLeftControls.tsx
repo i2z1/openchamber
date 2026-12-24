@@ -3,29 +3,37 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Icon } from '@/components/icon/Icon';
 import { cn } from '@/lib/utils';
 import { isChatCoveredByPage, useUIStore } from '@/stores/useUIStore';
+import { guardGuestPageLeave } from '@/lib/guests/page-dirty';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { getInlineStartSide, useI18n } from '@/lib/i18n';
 import { WindowsWindowControls } from '@/components/desktop/WindowsWindowControls';
 import { formatShortcutForDisplay, getEffectiveShortcutCombo } from '@/lib/shortcuts';
 import { invokeDesktop } from '@/lib/desktop';
 import { useDesktopWindowControlsLayout } from '@/hooks/useDesktopWindowControlsLayout';
+import { useTrafficLightHeaderHeight } from '@/hooks/useTrafficLightHeaderHeight';
 import { publishTitlebarControlsWidth } from './titlebarControlsWidth';
 import { TooltipLabelWithShortcut } from '@/components/ui/action-toolbar';
 
 const ICON_BUTTON_CLASS =
   'app-region-no-drag inline-flex h-6 w-6 items-center justify-center gap-2 rounded-md typography-ui-label font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors';
 
+const hasHeaderPublishedHeight = () => document.documentElement.style.getPropertyValue('--oc-header-height') !== '';
+
 export const TitlebarLeftControls: React.FC = () => {
   const { t, locale, direction } = useI18n();
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   const isSidebarOpen = useUIStore((state) => state.isSidebarOpen);
   const shortcutOverrides = useUIStore((state) => state.shortcutOverrides);
+  const rootRef = React.useRef<HTMLDivElement | null>(null);
   const clusterRef = React.useRef<HTMLDivElement | null>(null);
+  useTrafficLightHeaderHeight(rootRef, hasHeaderPublishedHeight);
 
   const toggleShortcut = formatShortcutForDisplay(getEffectiveShortcutCombo('toggle_sidebar', shortcutOverrides));
   const handleNewSession = React.useCallback(() => {
-    useUIStore.getState().closeMainSurfaces();
-    useSessionUIStore.getState().openNewSessionDraft();
+    guardGuestPageLeave(() => {
+      useUIStore.getState().closeMainSurfaces();
+      useSessionUIStore.getState().openNewSessionDraft();
+    });
   }, []);
   const tabsShown = useUIStore((state) => state.sessionTabsEnabled && !isChatCoveredByPage(state));
   const { usesFramelessChrome, side: windowControlsSide } = useDesktopWindowControlsLayout();
@@ -69,6 +77,7 @@ export const TitlebarLeftControls: React.FC = () => {
 
   return (
     <div
+      ref={rootRef}
       data-titlebar-left-controls=""
       className="app-region-no-drag absolute inset-s-0 top-0 z-30 flex select-none items-center pe-2"
       style={{

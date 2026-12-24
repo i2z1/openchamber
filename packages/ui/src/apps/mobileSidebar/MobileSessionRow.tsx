@@ -53,13 +53,14 @@ import { useSessionMarkedUnread, useSessionUnread } from '@/sync/session-unread'
 import { getSessionDirectory } from '../mobileSessionFields';
 import { MobileProjectIcon } from '../MobileProjectIcon';
 import { MobileSessionRenameForm } from '../MobileSessionRenameForm';
+import { UnderMachineContext } from '@/components/session/sidebar/works/underMachine';
 import { useMachineActionUnavailable } from '@/components/session/sidebar/works/useMachineActionUnavailable';
 import { MenuAvailability } from '@/components/ui/menu-availability';
 import { MobileSessionGoalGlyph, MobileSessionPendingBadgeButtons, MobileSessionPendingBadges } from '../MobileSessionStateBadges';
 import { MobileSessionRowActions, MobileSwipeActionsRow, ROW_ACTION_SLOT_WIDTH, ROW_ACTIONS_WIDTH } from '../MobileSessionSwipe';
 import { mobileSessionTitleClass } from '../mobileSessionTitle';
 import { usePendingRequests } from '../usePendingRequests';
-import { openMobileSession, renameMobileSession, runMobileSubtreeAction, selectMobileSession, toggleMobileSessionPin, toggleMobileSessionWork } from './mobileSessionActions';
+import { changeMobileWorktreePin, openMobileSession, renameMobileSession, runMobileSubtreeAction, selectMobileSession, toggleMobileSessionPin, toggleMobileSessionWork } from './mobileSessionActions';
 import type { MobileTreeGeometry } from './mobileSidebarGeometry';
 import { useMobileRowSwipe, useMobileSidebarActions, useMobileSidebarRowsStore } from './mobileSidebarState';
 import { MobileRowMenu } from './MobileRowMenu';
@@ -121,7 +122,7 @@ export const MobileSessionRow: React.FC<{
   const pinned = useSessionPinnedStore((state) => isSessionPinned(state.ids, directory || null, session.id));
   const pinnedInWork = useSessionDisplayStore((state) => state.pinnedInWork);
   const ownsTrackableWork = sessionWorkEnabled && row.ownsWork && topLevel && !isChatDirectoryPath(directory);
-  const pinBlocksWork = ownsTrackableWork && pinned && !pinnedInWork;
+  const pinBlocksWork = ownsTrackableWork && (pinned || row.worktreePin !== undefined) && !pinnedInWork;
   const ownsWork = ownsTrackableWork && !pinBlocksWork;
   const sessionsInWork = React.useMemo(() => (ownsWork ? collectSessionWorkInWork(node) : []), [node, ownsWork]);
   const work = ownsWork
@@ -156,7 +157,8 @@ export const MobileSessionRow: React.FC<{
       {withLabel && moreRefCount > 0 ? <span className="leading-none tabular-nums text-muted-foreground">+{moreRefCount}</span> : null}
     </span>
   ) : null);
-  const machineMark = place === 'machine'
+  const underMachine = React.useContext(UnderMachineContext);
+  const machineMark = place === 'machine' && !underMachine
     ? <Icon name="server" className="size-3.5 shrink-0 text-muted-foreground" aria-hidden={false} role="img" aria-label={machineName ? t('sessions.sidebar.group.machineNamed', { machine: machineName }) : t('sessions.sidebar.group.machine')} />
     : null;
   const projectRoot = useProjectsStore(React.useCallback(
@@ -187,7 +189,7 @@ export const MobileSessionRow: React.FC<{
     selectMobileSession(session, row.projectId, actions.close);
   };
   const stopRename = () => useMobileSidebarRowsStore.getState().stopRename();
-  const guestActions = guestSessionActions(useGuestActions([directory, projectRoot]));
+  const guestActions = guestSessionActions(useGuestActions([directory, projectRoot]), isCurrent);
   const loadRecords = useSessionMessageRecordsForExport();
   const runGuestAction = (entry: GuestActionEntry) => {
     void runGuestSessionAction({
@@ -340,6 +342,12 @@ export const MobileSessionRow: React.FC<{
         <ContextMenuItem onClick={pin.onToggle}>
           <Icon name={pin.pinned ? 'unpin' : 'pushpin'} className="me-1 size-4" />
           {pin.pinned ? t('sessions.sidebar.session.menu.unpin') : t('sessions.sidebar.session.menu.pin')}
+        </ContextMenuItem>
+      ) : null}
+      {row.worktreePin ? (
+        <ContextMenuItem onClick={() => { if (row.worktreePin) changeMobileWorktreePin(row.worktreePin, t); }}>
+          <Icon name="unpin" className="me-1 size-4" />
+          {t('sessions.sidebar.work.menu.unpinWorktree')}
         </ContextMenuItem>
       ) : null}
       {work ? (

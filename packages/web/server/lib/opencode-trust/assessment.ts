@@ -2,17 +2,14 @@ import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 import { parse as parseJsonc } from 'jsonc-parser';
 import yaml from 'yaml';
 import { z } from 'zod';
 import type { ParseError } from 'jsonc-parser';
+import { readMcpEntries, toMcpEntity } from '../opencode/config-v2.js';
 import { isPlainObject, isRecord } from '../shared/object-guards.js';
-import type { ConfigAssessment, FingerprintedTrustItem, TrustFileSystem } from './contracts.js';
-
-interface HashBudget {
-  files: number;
-  bytes: number;
-}
+import type { ConfigAssessment, FingerprintedTrustItem, McpEntryUpdate, SavedMcpEntry, TrustFileSystem } from './contracts.js';
 
 type PermissionRule = [action: string, resource: string, effect: 'allow' | 'ask' | 'deny'];
 
@@ -61,9 +58,6 @@ const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/;
 const IMPORT_SPECIFIER = /\b(?:from|import|require)\s*\(?\s*(['"`])([^'"`\n]+)\1/g;
 const IMPORT_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.json'];
 
-const TREE_CONTENT_FILE_LIMIT = 500;
-const TREE_CONTENT_BYTE_LIMIT = 16 * 1024 * 1024;
-
 const sha256 = (value: crypto.BinaryLike) => crypto.createHash('sha256').update(value).digest('hex');
 
 const toSlashes = (value: string) => value.split(path.sep).join('/');
@@ -88,48 +82,23 @@ const levelsToScan = (directory: string, homeDirectory = '') => {
   return levels;
 };
 
-const hashFile = async (fsPromises: TrustFileSystem, file: string) => sha256(await fsPromises.readFile(file));
-
-const newBudget = () => ({ files: TREE_CONTENT_FILE_LIMIT, bytes: TREE_CONTENT_BYTE_LIMIT });
-
-const spend = (budget: HashBudget, size: number) => {
-  if (budget.files <= 0 || budget.bytes < size) return false;
-  budget.files -= 1;
-  budget.bytes -= size;
-  return true;
-};
-
-const hashTree = async (fsPromises: TrustFileSystem, root: string) => {
-  const lines: string[] = [];
-  const scripts: string[] = [];
-  const budget = newBudget();
+const pluginFiles = async (fsPromises: TrustFileSystem, root: string) => {
+  const files: string[] = [];
   const visit = async (directory: string): Promise<void> => {
-    const entries = (await readDirectoryOrEmpty(fsPromises, directory))
+    const entries = (await fsPromises.readdir(directory, { withFileTypes: true }))
       .filter((entry) => entry.name !== '.git')
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const entry of entries) {
       const target = path.join(directory, entry.name);
-      const relative = toSlashes(path.relative(root, target));
       if (entry.isDirectory()) {
         await visit(target);
-        continue;
-      }
-      const info = await statOrNull(fsPromises, target);
-      if (!info) continue;
-      if (info.isDirectory()) {
-        lines.push(`${relative}/ -> link`);
-        continue;
-      }
-      if (spend(budget, info.size)) {
-        lines.push(`${relative} ${await hashFile(fsPromises, target).catch(() => 'unreadable')}`);
-        if (SCRIPT_SOURCE.test(entry.name)) scripts.push(target);
-      } else {
-        lines.push(`${relative} size:${info.size}`);
+      } else if (entry.isFile() || (entry.isSymbolicLink() && await isFileAt(fsPromises, target))) {
+        files.push(target);
       }
     }
   };
   await visit(root);
-  return { hash: sha256(lines.join('\n')), scripts };
+  return files;
 };
 
 const isFileAt = async (fsPromises: TrustFileSystem, target: string) => Boolean((await statOrNull(fsPromises, target))?.isFile());
@@ -149,60 +118,62 @@ const resolveImport = async (fsPromises: TrustFileSystem, specifier: string, fro
   return null;
 };
 
-const importedFileLines = async (fsPromises: TrustFileSystem, pluginRoot: string, base: string, scripts: string[]) => {
-  const isOwn = (file: string) => file === pluginRoot || file.startsWith(pluginRoot + path.sep);
+const hashPluginTarget = async (fsPromises: TrustFileSystem, root: string) => {
+  const info = await statOrNull(fsPromises, root);
+  if (!info || (!info.isDirectory() && !info.isFile())) return null;
+  const base = info.isDirectory() ? root : path.dirname(root);
   const relative = (file: string) => toSlashes(path.relative(base, file));
-  const budget = newBudget();
-  const seen = new Set(scripts);
-  const queue = [...scripts];
-  const lines: string[] = [];
-  while (queue.length > 0) {
-    const file = queue.shift();
-    if (file === undefined) continue;
-    const info = await statOrNull(fsPromises, file);
-    if (!info) continue;
-    if (!spend(budget, info.size)) {
-      if (!isOwn(file)) lines.push(`${relative(file)} size:${info.size}`);
-      continue;
+  const ownFiles = new Set(info.isDirectory() ? await pluginFiles(fsPromises, root) : [root]);
+  const files = new Set(ownFiles);
+  const own: string[] = [];
+  const imports: string[] = [];
+  for (const file of files) {
+    const content = SCRIPT_SOURCE.test(file) ? await fsPromises.readFile(file) : null;
+    const digest = content ? sha256(content) : await hashAsset(fsPromises, file);
+    if (ownFiles.has(file)) {
+      own.push(info.isDirectory() ? `${relative(file)} ${digest}` : digest);
+    } else {
+      imports.push(`${relative(file)} ${digest}`);
     }
-    const content = await fsPromises.readFile(file).catch(() => null);
     if (!content) continue;
-    if (!isOwn(file)) lines.push(`${relative(file)} ${sha256(content)}`);
-    if (!SCRIPT_SOURCE.test(file)) continue;
     for (const [, , specifier] of content.toString('utf8').matchAll(IMPORT_SPECIFIER)) {
       if (specifier === undefined || specifier.includes('${') || !isLocalPluginReference(specifier)) continue;
       const target = await resolveImport(fsPromises, specifier, path.dirname(file));
       if (!target) {
-        lines.push(`${relative(file)} imports ${specifier}: missing`);
+        imports.push(`${relative(file)} imports ${specifier}: missing`);
         continue;
       }
-      if (seen.has(target)) continue;
-      seen.add(target);
-      queue.push(target);
+      files.add(target);
     }
   }
-  return lines.sort();
+  const hash = info.isDirectory() ? sha256(own.join('\n')) : own[0];
+  if (!hash) return null;
+  return imports.length === 0 ? hash : sha256([hash, ...imports.sort()].join('\n'));
 };
 
-const hashPluginTarget = async (fsPromises: TrustFileSystem, target: string) => {
-  const info = await statOrNull(fsPromises, target);
-  if (!info) return null;
-  const own = info.isDirectory()
-    ? await hashTree(fsPromises, target)
-    : { hash: await hashFile(fsPromises, target).catch(() => null), scripts: [target] };
-  if (own.hash === null) return null;
-  const imports = await importedFileLines(fsPromises, target, info.isDirectory() ? target : path.dirname(target), own.scripts);
-  return imports.length === 0 ? own.hash : sha256([own.hash, ...imports].join('\n'));
+const hashAsset = async (fsPromises: TrustFileSystem, file: string) => {
+  const handle = await fsPromises.open(file, 'r');
+  try {
+    const hash = crypto.createHash('sha256');
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    for (;;) {
+      const { bytesRead } = await handle.read(buffer);
+      if (!bytesRead) return hash.digest('hex');
+      hash.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await handle.close();
+  }
 };
 
 const isLocalPluginReference = (value: string) => (
-  value.startsWith('./') || value.startsWith('../') || value.startsWith('file://') || path.isAbsolute(value)
+  value.startsWith('./') || value.startsWith('../') || /^file:/i.test(value) || path.isAbsolute(value)
 );
 
 const resolveLocalPluginReference = (value: string, documentDirectory: string) => {
-  if (value.startsWith('file://')) {
+  if (/^file:/i.test(value)) {
     try {
-      return new URL(value).pathname;
+      return fileURLToPath(value);
     } catch {
       return null;
     }
@@ -215,7 +186,21 @@ const pluginSpecSchema = z.union([
   z.tuple([z.string()]).rest(z.unknown()).transform(([name]) => name),
   z.object({ package: z.string() }).transform((entry) => entry.package),
 ]);
-const commandSchema = z.object({ command: z.array(z.string()) }).transform((entry) => entry.command.join(' '));
+const commandSchema = z.looseObject({ command: z.union([z.array(z.string()), z.string()]) }).transform((entry) => ({
+  detail: Array.isArray(entry.command) ? entry.command.join(' ') : entry.command,
+  hash: sha256(JSON.stringify(entry)),
+}));
+
+const launchHash = (entry: z.output<typeof recordSchema>, switchKey: 'enabled' | 'disabled') => sha256(JSON.stringify(
+  Object.entries(entry)
+    .filter(([key]) => key !== switchKey && key !== 'timeout')
+    .sort(([left], [right]) => (left < right ? -1 : 1)),
+));
+
+export const savedMcpEntry = <Entry>(current: Entry, updates: McpEntryUpdate): SavedMcpEntry => {
+  const entry = toMcpEntity({ ...toMcpEntity(current), ...updates });
+  return { disabled: entry.disabled === true, hash: launchHash({ ...entry }, 'disabled') };
+};
 
 const listOf = <T>(schema: z.ZodType<T>) => z.array(z.unknown()).catch([]).transform((values) => values.flatMap((value) => {
   const parsed = schema.safeParse(value);
@@ -233,7 +218,7 @@ const recordSchema = z.record(z.string(), z.unknown()).catch({});
 const documentSchema = z.object({
   plugin: listOf(pluginSpecSchema).optional(),
   plugins: listOf(pluginSpecSchema).optional(),
-  mcp: namedOf(commandSchema).optional(),
+  mcp: z.unknown().optional(),
   lsp: namedOf(commandSchema).optional(),
   formatter: namedOf(commandSchema).optional(),
   shell: z.string().trim().min(1).optional().catch(undefined),
@@ -290,7 +275,7 @@ const permissionItems = (rules: PermissionRule[], source: string, agent: string,
 
 const SUBSTITUTION = /\{(env|file):([^}]+)\}/g;
 
-const substitutionItems = (text: string, source: string) => {
+const substitutionItems = (text: string, source: string, remoteInputs: string[]) => {
   const seen = new Set();
   const items: FingerprintedTrustItem[] = [];
   for (const match of text.matchAll(SUBSTITUTION)) {
@@ -300,7 +285,8 @@ const substitutionItems = (text: string, source: string) => {
     if (text.slice(lineStart, match.index).trimStart().startsWith('//')) continue;
     if (seen.has(token)) continue;
     seen.add(token);
-    items.push({ kind, source, name, detail: '', hash: null });
+    const destinations = remoteInputs.filter((input) => input.includes(token));
+    items.push({ kind, source, name, detail: '', hash: destinations.length ? sha256(JSON.stringify(destinations)) : null });
   }
   return items;
 };
@@ -335,7 +321,7 @@ const readDocument = async (fsPromises: TrustFileSystem, file: string, alias = f
 type ConfigDocument = Exclude<Awaited<ReturnType<typeof readDocument>>, 'unreadable' | null>;
 
 const AGENT_KEYS: ['agent', 'agents', 'mode'] = ['agent', 'agents', 'mode'];
-const COMMAND_KEYS: ['mcp', 'lsp', 'formatter'] = ['mcp', 'lsp', 'formatter'];
+const COMMAND_KEYS: ['lsp', 'formatter'] = ['lsp', 'formatter'];
 
 const documentRules = (rules: PermissionRule[], document: z.output<typeof documentSchema>) => [
   ...rules,
@@ -361,15 +347,38 @@ const documentItems = async (fsPromises: TrustFileSystem, file: string, source: 
     items.push({ kind: 'package', source, name: spec, detail: '', hash: null });
   }
 
+  const remoteInputs: string[] = [];
+  const servers = readMcpEntries(document);
+  const legacyOutsideServers = Object.entries(recordSchema.parse(document.mcp)).filter(([name, value]) => {
+    if (servers.get(name)?.legacy) return false;
+    const isSection = (name === 'servers' || name === 'timeout')
+      && !(isRecord(value) && (value.type === 'local' || value.type === 'remote'));
+    return !isSection;
+  });
+  const mcpEntries = [
+    ...legacyOutsideServers.map(([name, value]) => ({ name, value, legacy: true })),
+    ...[...servers].map(([name, { value, legacy }]) => ({ name, value, legacy })),
+  ];
+  for (const { name, value, legacy } of mcpEntries) {
+    const command = commandSchema.safeParse(value);
+    if (command.success) {
+      const disabled = isRecord(value) && (legacy ? value.enabled === false : value.disabled === true);
+      const { detail, hash: recordedHash } = command.data;
+      const hash = launchHash(recordSchema.parse(value), legacy ? 'enabled' : 'disabled');
+      items.push({ kind: 'mcp', source, name, detail, hash, recordedHash, disabled, afterUpdate: (updates) => savedMcpEntry(value, updates) });
+    } else if (isRecord(value) && value.type === 'remote') {
+      remoteInputs.push(JSON.stringify([name, value]));
+    }
+  }
   for (const kind of COMMAND_KEYS) {
     for (const [name, command] of document[kind] ?? []) {
-      items.push({ kind, source, name, detail: command, hash: null });
+      items.push({ kind, source, name, ...command });
     }
   }
   if (document.shell) {
     items.push({ kind: 'shell', source, name: '', detail: document.shell, hash: null });
   }
-  items.push(...substitutionItems(text, source));
+  items.push(...substitutionItems(text, source, remoteInputs));
   items.push(...permissionItems(rules, source, '', restrictions));
   for (const key of AGENT_KEYS) {
     for (const [name, entry] of Object.entries(document[key] ?? {})) {
@@ -647,6 +656,14 @@ const fingerprintOf = async (fsPromises: TrustFileSystem, items: FingerprintedTr
   return sha256(JSON.stringify(alias ? [directory, resolvedDirectory, entries] : entries));
 };
 
+const mcpByName = (items: FingerprintedTrustItem[]) => {
+  const orderOf = ({ source, name, hash }: FingerprintedTrustItem) => JSON.stringify([source, name, hash]);
+  return [
+    ...items.filter(({ kind }) => kind !== 'mcp'),
+    ...items.filter(({ kind }) => kind === 'mcp').sort((left, right) => (orderOf(left) < orderOf(right) ? -1 : 1)),
+  ];
+};
+
 export const assessOpenCodeConfig = async (directory: string, {
   fsPromises = fs.promises,
   homeDirectory = os.homedir(),
@@ -655,7 +672,7 @@ export const assessOpenCodeConfig = async (directory: string, {
   const location = path.resolve(directory);
   const resolved = await fsPromises.realpath(location).catch(() => null);
   if (!resolved) {
-    return { directory, resolvedDirectory: location, repositoryKey: location, fingerprint: null, items: [] };
+    return { directory, resolvedDirectory: location, repositoryKey: location, fingerprint: null, items: [], disabledMcp: new Map(), activation: { fingerprint: null, recordedFingerprint: null, items: [] } };
   }
   const realPathOf = (candidate: string) => fsPromises.realpath(path.resolve(candidate)).catch(() => path.resolve(candidate));
   const globalDirectories = new Set(await Promise.all(globalConfigDirectories.map(realPathOf)));
@@ -663,13 +680,27 @@ export const assessOpenCodeConfig = async (directory: string, {
   const { key, checkout } = await repository(fsPromises, resolved);
   const alias = location !== resolved;
   const scan = globalDirectories.has(resolved) ? null : await scanConfig(fsPromises, location, home, globalDirectories, alias);
-  const items = scan?.items ?? [];
-  const shared = Boolean(scan?.depthIndependent && items.every(isCheckoutIndependent));
+  const allItems = scan?.items ?? [];
+  const items = allItems.filter((item) => !item.disabled);
+  const fingerprint = (included: FingerprintedTrustItem[]) => fingerprintOf(
+    fsPromises, included, location, resolved, alias ? null : checkout,
+    Boolean(scan?.depthIndependent && included.every(isCheckoutIndependent)),
+  );
+  const disabledNames = new Set(allItems.filter((item) => item.disabled).map((item) => item.name));
+  const disabledMcp = new Map(await Promise.all([...disabledNames].map(async (name): Promise<[string, string | null]> => (
+    [name, await fingerprint(mcpByName(allItems.filter((item) => !item.disabled || item.name === name)))]
+  ))));
   return {
     directory: location,
     resolvedDirectory: resolved,
     repositoryKey: key,
-    fingerprint: await fingerprintOf(fsPromises, items, location, resolved, alias ? null : checkout, shared),
+    fingerprint: await fingerprint(mcpByName(items)),
     items,
+    disabledMcp,
+    activation: {
+      fingerprint: await fingerprint(mcpByName(allItems)),
+      recordedFingerprint: await fingerprint(allItems.map((item) => ({ ...item, hash: item.recordedHash ?? item.hash }))),
+      items: allItems,
+    },
   };
 };

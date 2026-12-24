@@ -6,12 +6,15 @@ import type { Session } from '@/lib/opencode/model';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useUIStore } from '@/stores/useUIStore';
+import { guardGuestPageLeave } from '@/lib/guests/page-dirty';
 import { setSessionWorkState } from '@/sync/session-actions';
 import { settleRunningOperatorChildren } from '@/sync/operator-children-done';
 import { setSessionPinList } from '@/sync/session-pins';
 import { getSessionPinList } from '@/lib/sessionPins';
 import { DEFAULT_PIN_LIST } from '@/lib/sidebarSections';
 import { requestPinTo } from '@/components/session/sidebar/sections/sectionActions';
+import type { WorktreePin } from '@/components/session/sidebar/types';
+import { saveWorktreePin } from '@/components/session/sidebar/works/worktreePin';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { nestedLineageProject } from '@/sync/session-admission';
 import { getSessionDirectory } from '../mobileSessionFields';
@@ -28,10 +31,12 @@ const childrenOfActiveSessions = (): Map<string, Session[]> => {
 };
 
 export const openMobileSession = (sessionId: string, directory: string | null, projectId: string | null, close: () => void): void => {
-  useUIStore.getState().closeMainSurfaces();
-  if (projectId && !(directory && nestedLineageProject(sessionId, directory))) useProjectsStore.getState().setActiveProjectIdOnly(projectId);
-  void useSessionUIStore.getState().setCurrentSession(sessionId, directory);
-  close();
+  guardGuestPageLeave(() => {
+    useUIStore.getState().closeMainSurfaces();
+    if (projectId && !(directory && nestedLineageProject(sessionId, directory))) useProjectsStore.getState().setActiveProjectIdOnly(projectId);
+    void useSessionUIStore.getState().setCurrentSession(sessionId, directory);
+    close();
+  });
 };
 
 export const selectMobileSession = (session: Session, projectId: string | null, close: () => void): void => {
@@ -77,6 +82,16 @@ export const toggleMobileSessionPin = (session: Session, pinned: boolean, t: Tra
     current: pinned ? getSessionPinList(session) ?? DEFAULT_PIN_LIST : null,
     pin: (list) => { setSessionPinList(target, true, list).catch(() => toast.error(t('sessions.sidebar.session.pin.pinFailed'))); },
     unpin: () => { setSessionPinList(target, false, null).catch(() => toast.error(t('sessions.sidebar.session.pin.unpinFailed'))); },
+  });
+};
+
+export const changeMobileWorktreePin = (pin: WorktreePin, t: Translate): void => {
+  requestPinTo({
+    title: t('sessions.sidebar.work.menu.pinWorktreeTo'),
+    unpinLabel: t('sessions.sidebar.work.menu.unpinWorktree'),
+    current: pin.list,
+    pin: (list) => { void saveWorktreePin(pin.directory, true, list, t); },
+    unpin: () => { void saveWorktreePin(pin.directory, false, null, t); },
   });
 };
 

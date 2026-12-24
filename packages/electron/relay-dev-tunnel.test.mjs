@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { EventEmitter } from 'node:events';
 import net from 'node:net';
 import { MessageChannel } from 'node:worker_threads';
 import { createRelayDevTunnelBridge, tunnelTargetOf } from './relay-dev-tunnel.mjs';
@@ -50,6 +51,23 @@ describe('relay dev tunnel bridge', () => {
     const first = await bridge.open({ targetKey: 'host:exe', remotePort: 4322, webContents });
     const second = await bridge.open({ targetKey: 'host:exe', remotePort: 4322, webContents });
     expect(second).toEqual({ localPort: first.localPort, reused: true });
+  });
+
+  test('shares one local listener between overlapping opens of the same target', async () => {
+    const webContents = Object.assign(new EventEmitter(), { id: 31, isDestroyed: () => false, postMessage: () => {} });
+    const bridge = createRelayDevTunnelBridge({ createMessageChannel: () => new MessageChannel() });
+    bridges.push(bridge);
+    const open = () => bridge.open({ targetKey: 'host:exe', remotePort: 4322, webContents });
+    const opened = await Promise.all([open(), open()]);
+
+    expect(opened[1].localPort).toBe(opened[0].localPort);
+    expect(opened.filter((result) => !result.reused)).toHaveLength(1);
+    expect(webContents.listenerCount('destroyed')).toBe(1);
+    expect(bridge.closeForWebContents(webContents.id)).toBe(1);
+    await expect(new Promise((resolve, reject) => {
+      const socket = net.connect({ host: '127.0.0.1', port: opened[0].localPort }, resolve);
+      socket.on('error', reject);
+    })).rejects.toThrow();
   });
 
   test('a space\'s and a machine\'s tunnels are listeners of their own and name their upstream on every connection', async () => {
@@ -105,6 +123,18 @@ describe('relay dev tunnel bridge', () => {
     const again = await bridge.open({ targetKey: 'host:exe', remotePort: 4322, upstream: 'space:84369ed6edda', webContents });
     onDestroyed?.();
     expect(closed[2]).toEqual({ spaceId: '84369ed6edda', localPort: again.localPort });
+  });
+
+  test('removes the window-destruction listener it added when a tunnel closes', async () => {
+    const webContents = Object.assign(new EventEmitter(), { id: 30, isDestroyed: () => false, postMessage: () => {} });
+    const bridge = createRelayDevTunnelBridge({ createMessageChannel: () => new MessageChannel() });
+    bridges.push(bridge);
+    await bridge.open({ targetKey: 'host:one', remotePort: 4321, webContents });
+    await bridge.open({ targetKey: 'host:two', remotePort: 4322, webContents });
+    expect(webContents.listenerCount('destroyed')).toBe(2);
+
+    expect(bridge.closeForWebContents(webContents.id)).toBe(2);
+    expect(webContents.listenerCount('destroyed')).toBe(0);
   });
 
   test('tells the renderer when the local browser connection closes', async () => {

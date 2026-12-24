@@ -1,8 +1,9 @@
 import { GUEST_MICROPHONE_FRAME_MAX, HostRequestError } from '@openchamber/sdk';
 
-import { audioCaptureConstraints } from '../audio-input-constraints';
 import { everyDelay } from '../timing/everyDelay';
 import { create } from 'zustand';
+
+import { openMicrophone, rescueSilentMicrophone, stopTracks, type SilenceRescue } from '@/lib/microphone';
 
 export const useGuestListeningStore = create<{ captureCountByGuest: Record<string, number> }>(() => ({
   captureCountByGuest: {},
@@ -61,11 +62,12 @@ const STALL_AFTER_MS = 600;
 const MAX_REBUILDS = 3;
 
 interface LiveGraph {
-  stream: MediaStream;
+  stream: MediaStream | null;
   context: AudioContext;
-  source: MediaStreamAudioSourceNode;
+  source: MediaStreamAudioSourceNode | null;
   processor: ScriptProcessorNode;
   mute: GainNode;
+  rescue: SilenceRescue | null;
   lastAudioAt: number;
   watchdog: (() => void) | null;
 }
@@ -85,18 +87,19 @@ export const startGuestMicrophone = async ({ sampleRate, onSamples, onDeviceLost
       g.watchdog();
       g.watchdog = null;
     }
+    g.rescue?.stop();
     g.processor.onaudioprocess = null;
-    g.source.disconnect();
+    g.source?.disconnect();
     g.processor.disconnect();
     g.mute.disconnect();
-    for (const track of g.stream.getTracks()) track.stop();
+    stopTracks(g.stream);
     void g.context.close().catch(() => undefined);
   };
 
   const build = async (): Promise<LiveGraph> => {
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: audioCaptureConstraints() });
+      stream = await openMicrophone();
     } catch (error) {
       throw captureError(error instanceof DOMException ? error.name : '');
     }
@@ -105,29 +108,43 @@ export const startGuestMicrophone = async ({ sampleRate, onSamples, onDeviceLost
     try {
       context = new AudioContext({ sampleRate });
     } catch {
-      for (const track of stream.getTracks()) track.stop();
+      stopTracks(stream);
       throw new HostRequestError('UNSUPPORTED', `Audio at ${sampleRate} Hz is not supported here.`);
     }
-    const source = context.createMediaStreamSource(stream);
     const processor = context.createScriptProcessor(BLOCK_SAMPLES, 1, 1);
     const mute = context.createGain();
     mute.gain.value = 0;
 
-    const g: LiveGraph = { stream, context, source, processor, mute, lastAudioAt: Date.now(), watchdog: null };
+    const g: LiveGraph = { stream, context, source: null, processor, mute, rescue: null, lastAudioAt: Date.now(), watchdog: null };
 
     processor.onaudioprocess = (event) => {
       if (stopped || graph !== g) return;
       g.lastAudioAt = Date.now();
       const input = event.inputBuffer.getChannelData(0);
+      g.rescue?.hear(input);
       onSamples(new Float32Array(input.subarray(0, GUEST_MICROPHONE_FRAME_MAX)));
     };
-    for (const track of stream.getAudioTracks()) {
-      track.addEventListener('ended', () => {
-        if (stopped || graph !== g) return;
-        void rebuild(g);
-      });
-    }
-    source.connect(processor);
+    const lost = () => {
+      if (stopped || graph !== g) return;
+      stopped = true;
+      teardown(g);
+      graph = null;
+      onDeviceLost();
+    };
+    const attach = (next: MediaStream | null) => {
+      g.source?.disconnect();
+      g.stream = next;
+      g.source = next && context.createMediaStreamSource(next);
+      for (const track of next?.getAudioTracks() ?? []) {
+        track.addEventListener('ended', () => {
+          if (stopped || graph !== g) return;
+          void rebuild(g);
+        });
+      }
+      g.source?.connect(processor);
+    };
+    g.rescue = rescueSilentMicrophone({ stream, sampleRate: context.sampleRate, onStream: attach, onLost: lost });
+    attach(stream);
     processor.connect(mute);
     mute.connect(context.destination);
     if (context.state === 'suspended') {
@@ -164,8 +181,14 @@ export const startGuestMicrophone = async ({ sampleRate, onSamples, onDeviceLost
       }
       teardown(stalled);
       graph = null;
-      graph = await build();
+      const next = await build();
+      if (stopped) {
+        teardown(next);
+        return;
+      }
+      graph = next;
     } catch {
+      if (stopped) return;
       stopped = true;
       onDeviceLost();
     } finally {
@@ -183,5 +206,6 @@ export const startGuestMicrophone = async ({ sampleRate, onSamples, onDeviceLost
       graph = null;
     }
   };
+
   return { stop };
 };

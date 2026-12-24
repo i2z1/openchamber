@@ -3,11 +3,12 @@ import { createRemovalTombstones } from './inlineCommentRemovals';
 import { needsComposerDraft, resolveCommentTarget, type InlineCommentRecord } from './inlineCommentTarget';
 import { findNotificationReply, observeTurnReply, prepareNotificationLastMessage, resolveReplyTarget, resolvesNotificationReply, terminalNotificationOf } from './notificationMessage';
 import { findMessagePageItem } from '@openchamber/ui/lib/opencode/messagePaging';
-import { BridgeRequestError, bridgeRequestErrorResponse, onCommand, onThemeChange, postBridgeNotification, proxyApiRequest, proxySessionMessageRequest, sendBridgeMessage, sendBridgeMessageWithOptions, startSseProxy, stopSseProxy } from './api/bridge';
+import { BridgeRequestError, bridgeRequestErrorResponse, onCommand, onHostMessage, onThemeChange, postBridgeNotification, proxyApiRequest, proxySessionMessageRequest, sendBridgeMessage, sendBridgeMessageWithOptions, startSseProxy, stopSseProxy } from './api/bridge';
 import { vscodeStreamPerfCount, vscodeStreamPerfMeasure, vscodeStreamPerfObserve } from './api/streamPerf';
 import { quotaGiftResetBridgePayload } from './quotaGiftResetRequest';
 import { sessionBridgeRoute } from './sessionBridgeRoute';
 import { extractBodyBase64, extractBodyText, extractJsonBody, hasInitBody } from './requestBodyTransport';
+import { skillRequest } from './skillRequest';
 import { emitVSCodeTheme, startVSCodeThemeBootstrap } from './vscodeThemeBootstrap';
 import type { RuntimeAPIs } from '@openchamber/ui/lib/api/types';
 import { opencodeClient } from '@openchamber/ui/lib/opencode/client';
@@ -30,6 +31,8 @@ import { BRIDGE_JSON_PUT_ROUTES } from './bridgeJsonPutRoutes';
 import { handleProviderBridgeRequest } from './providerBridgeRoutes';
 import { handleFsBridgeRequest } from './fsBridgeRoutes';
 import { jsonResponse } from './jsonResponse';
+import { mcpBridgeResponse } from './mcpBridgeRoute';
+import { localRuntimeInfoResponse } from './localRuntimeInfo';
 import { parsePluginRegistrySpecs } from './pluginRegistrySpecs';
 
 type ConnectionStatus = 'connecting' | 'connected' | 'error' | 'disconnected';
@@ -107,7 +110,7 @@ const handleConnectionMessage = (event: MessageEvent) => {
   }
 };
 
-window.addEventListener('message', handleConnectionMessage);
+onHostMessage(handleConnectionMessage);
 window.addEventListener('openchamber:connection-status', () => {
   maybeHideLoadingOverlay();
 });
@@ -376,15 +379,8 @@ const handleLocalApiRequest = async (input: RequestInfo | URL, url: URL, init: R
   const pathname = url.pathname;
   const normalizedPathname = pathname !== '/' ? pathname.replace(/\/+$/, '') : pathname;
 
-  if (normalizedPathname === '/api/system/info' && method === 'GET') {
-    const config = window.__VSCODE_CONFIG__;
-    return jsonResponse({
-      openchamberVersion: config?.extensionVersion || 'VS Code Extension',
-      runtime: 'vscode',
-      platform: config?.platform || '',
-      arch: config?.arch || '',
-    });
-  }
+  const runtimeInfo = await localRuntimeInfoResponse(normalizedPathname, method, window.__VSCODE_CONFIG__, () => sendBridgeMessage('api:opencode/capabilities'));
+  if (runtimeInfo) return runtimeInfo;
 
   if (normalizedPathname === '/api/preview/targets') {
     return unsupportedWebRouteResponse('Preview proxy');
@@ -714,32 +710,14 @@ const handleLocalApiRequest = async (input: RequestInfo | URL, url: URL, init: R
     }
   }
 
-  if (pathname === '/api/config/mcp') {
-    const verb = method;
-    const body = await extractJsonBody(input, init, method);
-    const directory = getRequestDirectoryHint(url, input, init);
-    try {
-      const data = await sendBridgeMessage('api:config/mcp', { method: verb, body, directory });
-      return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return new Response(JSON.stringify({ error: message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
-    }
-  }
-
-  if (pathname.startsWith('/api/config/mcp/')) {
+  if (pathname === '/api/config/mcp' || pathname.startsWith('/api/config/mcp/')) {
     const encodedName = pathname.slice('/api/config/mcp/'.length);
-    const name = decodeURIComponent(encodedName);
-    const verb = method;
-    const body = await extractJsonBody(input, init, method);
-    const directory = getRequestDirectoryHint(url, input, init);
-    try {
-      const data = await sendBridgeMessage('api:config/mcp', { method: verb, name, body, directory });
-      return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return new Response(JSON.stringify({ error: message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
-    }
+    return mcpBridgeResponse({
+      method,
+      name: encodedName ? decodeURIComponent(encodedName) : undefined,
+      body: await extractJsonBody(input, init, method),
+      directory: getRequestDirectoryHint(url, input, init),
+    });
   }
 
   if (pathname === '/api/config/snippets') {
@@ -870,12 +848,10 @@ const handleLocalApiRequest = async (input: RequestInfo | URL, url: URL, init: R
   }
 
   if (pathname.startsWith('/api/config/skills/')) {
-    const encodedName = pathname.slice('/api/config/skills/'.length);
-    const name = decodeURIComponent(encodedName);
-    const verb = method;
     const body = await extractJsonBody(input, init, method);
     try {
-      const data = await sendBridgeMessage('api:config/skills', { method: verb, name, body });
+      const request = skillRequest(url, method, body, getRequestDirectoryHint(url, input, init));
+      const data = await sendBridgeMessage('api:config/skills', request);
       return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1303,8 +1279,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
             }
           };
 
-          window.addEventListener('message', onMessage);
-          unsubscribe = () => window.removeEventListener('message', onMessage);
+          unsubscribe = onHostMessage(onMessage);
 
           if (signal) {
             const onAbort = () => {
@@ -1363,7 +1338,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return response;
   }
 
-  if (targetUrl && targetUrl.hostname.includes('models.dev')) {
+  if (targetUrl?.origin === 'https://models.dev' && pathname === '/api.json' && method === 'GET') {
     try {
       const data = await sendBridgeMessage('api:models/metadata');
       return new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -1793,10 +1768,8 @@ window.addEventListener('openchamber:vscode-notification-event', (event) => {
     return;
   }
 
-  const sessionId = syncEventSessionID(syncEvent) ?? '';
-  if (!sessionId) {
-    return;
-  }
+  const sessionId = syncEventSessionID(syncEvent);
+  if (!sessionId) return;
   const directory = detail?.directory && detail.directory !== 'global' ? detail.directory : null;
   const turnReplyId = observeTurnReply(syncEvent);
 
@@ -1846,6 +1819,8 @@ window.addEventListener('openchamber:vscode-notification-event', (event) => {
 
     if (isError) {
       if (!settings.notifyOnError) return;
+      const errorSession = settings.notifyOnSubagentErrors ? undefined : await opencodeClient.getSession(sessionId, directory).catch(() => undefined);
+      if (errorSession?.parentID) return;
       const now = Date.now();
       const lastAt = errorNotificationCooldowns.get(sessionId) ?? 0;
       if (now - lastAt < READY_NOTIFICATION_COOLDOWN_MS) return;
@@ -1859,7 +1834,7 @@ window.addEventListener('openchamber:vscode-notification-event', (event) => {
         body: shouldApplyTemplateMessage(template.message, body, variables) ? body : notificationText('notifications.error.bodyFallback'),
         sessionId,
         requireHidden,
-      }, await resolveReplyTarget(assistantId, () => opencodeClient.getSession(sessionId, directory)));
+      }, await resolveReplyTarget(assistantId, () => settings.notifyOnSubagentErrors ? opencodeClient.getSession(sessionId, directory) : Promise.resolve(errorSession)));
       return;
     }
 

@@ -11,6 +11,7 @@ import { routingI18n } from './routing.i18n';
 import { pluginPanelI18n } from './plugin-panel.i18n';
 import { surfacePanelI18n } from './surface-panel.i18n';
 import { fileArtifactsI18n } from './file-artifacts.i18n';
+import { imageViewerI18n } from './image-viewer.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileDownloadsI18n } from './file-downloads.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
@@ -36,6 +37,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -44,6 +46,7 @@ import { usageAccountSourceI18n } from './usage-account-source.i18n';
 import { heapSnapshotI18n } from './heap-snapshot.i18n';
 import { consoleBudgetsI18n } from './console-budgets.i18n';
 import { imageToolI18n } from './image-tool.i18n';
+import { openCodeVoiceI18n } from './opencode-voice.i18n';
 import { sharePagesI18n } from './share-pages.i18n';
 import { receivedPagesI18n } from './received-pages.i18n';
 import { accountPagesI18n } from './account-pages.i18n';
@@ -93,6 +96,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -249,6 +253,7 @@ export const dict: LocaleDictionary = {
   ...pluginPanelI18n.nl,
   ...surfacePanelI18n.nl,
   ...fileArtifactsI18n.nl,
+  ...imageViewerI18n.nl,
   ...fileContentSearchI18n.nl,
   ...fileDownloadsI18n.nl,
   ...fileEditorAidsI18n.nl,
@@ -274,6 +279,7 @@ export const dict: LocaleDictionary = {
   ...sessionWarmingI18n.nl,
   ...sessionCostI18n.nl,
   ...connectionHeartbeatI18n.nl,
+  ...scheduledTaskProjectsI18n.nl,
   ...machineUsageI18n.nl,
   ...openCodeProxyI18n.nl,
   ...workStatusAccountsI18n.nl,
@@ -282,6 +288,7 @@ export const dict: LocaleDictionary = {
   ...heapSnapshotI18n.nl,
   ...consoleBudgetsI18n.nl,
   ...imageToolI18n.nl,
+  ...openCodeVoiceI18n.nl,
   ...sharePagesI18n.nl,
   ...receivedPagesI18n.nl,
   ...accountPagesI18n.nl,
@@ -329,6 +336,7 @@ export const dict: LocaleDictionary = {
   ...markdownGithubI18n['nl'],
   ...autocompleteScopeI18n['nl'],
   ...chatExchangeI18n['nl'],
+  ...pinnedRowI18n['nl'],
   ...integrateConflictI18n['nl'],
   ...workflowsI18n['nl'],
   ...workflowsPanelI18n['nl'],
@@ -360,6 +368,7 @@ export const dict: LocaleDictionary = {
   'chat.message.context.codeCommentFile': 'Opmerking bij {file}',
   'chat.message.context.chatQuote': 'Geciteerd uit een eerder bericht',
   'chat.message.context.showQuoteSource': 'Tonen in het oorspronkelijke bericht',
+  'chat.message.context.jumpToUserMessage': 'Ga naar het bericht van de gebruiker',
   'chat.message.context.fileQuote': 'Selectie uit {file}',
   'chat.chatInput.chatQuoteContextRemove': 'Chatcitaties verwijderen',
   'chat.chatInput.contextPreview.edit': 'Reactie bewerken',
@@ -670,6 +679,8 @@ export const dict: LocaleDictionary = {
   'sessions.scheduledTasks.editor.targetHint': 'Wacht in de berichtenwachtrij tot de sessie niet actief is. Standaardwaarden behouden de selectie van de doelsessie.',
   'sessions.scheduledTasks.editor.targetLoadFailed': 'Kan de sessies van dit project niet laden.',
   'sessions.scheduledTasks.editor.targetRetry': 'Opnieuw proberen',
+  'sessions.scheduledTasks.editor.chatsCatalogFailed': 'Kan de modellen en agents voor Gesprekken niet laden.',
+  'sessions.scheduledTasks.editor.projectRemoved': 'Dit project is verwijderd, dus de modellen en agents ervan kunnen niet worden geladen.',
   'sessions.scheduledTasks.editor.targetRequired': 'Selecteer een doelsessie.',
   'sessions.scheduledTasks.editor.target.search': 'Sessies zoeken',
   'sessions.scheduledTasks.editor.target.empty': 'Dit project heeft geen sessies.',
@@ -1008,19 +1019,19 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.group.pr.mergeable': 'Mergebaar',
   'sessions.sidebar.group.pr.mergeState': 'Mergestatus: {state}',
   'sessions.sidebar.group.pr.status.merged': 'Gemergt',
-  'sessions.sidebar.group.pr.status.readyToMerge': 'Klaar om te mergen',
-  'sessions.sidebar.group.pr.status.open': 'PR open',
-  'sessions.sidebar.group.mr.status.open': 'MR open',
-  'sessions.sidebar.group.pr.status.mergeConflicts': 'Mergeconflicten',
-  'sessions.sidebar.group.pr.status.mergeBlocked': 'Merge geblokkeerd',
-  'sessions.sidebar.group.pr.status.checksFailing': 'Checks mislukt',
-  'sessions.sidebar.group.pr.status.checksRunning': 'Checks lopen',
-  'sessions.sidebar.group.issue.status.open': 'Issue open',
+  'sessions.sidebar.group.pr.status.readyToMerge': 'Klaar',
+  'sessions.sidebar.group.pr.status.open': 'Open',
+  'sessions.sidebar.group.mr.status.open': 'Open',
+  'sessions.sidebar.group.pr.status.mergeConflicts': 'Conflicten',
+  'sessions.sidebar.group.pr.status.mergeBlocked': 'Geblokkeerd',
+  'sessions.sidebar.group.pr.status.checksFailing': 'Mislukt',
+  'sessions.sidebar.group.pr.status.checksRunning': 'Lopend',
+  'sessions.sidebar.group.issue.status.open': 'Open',
   'sessions.sidebar.group.issue.status.completed': 'Voltooid',
-  'sessions.sidebar.group.issue.status.notPlanned': 'Niet gepland',
+  'sessions.sidebar.group.issue.status.notPlanned': 'Ongepland',
   'sessions.sidebar.group.issue.status.duplicate': 'Duplicaat',
-  'sessions.sidebar.group.pr.status.draft': 'Concept-PR',
-  'sessions.sidebar.group.mr.status.draft': 'Concept-MR',
+  'sessions.sidebar.group.pr.status.draft': 'Concept',
+  'sessions.sidebar.group.mr.status.draft': 'Concept',
   'sessions.sidebar.group.pr.status.closed': 'Gesloten',
   'sessions.sidebar.group.empty.noArchivedSessions': 'Nog geen gearchiveerde sessies.',
   'sessions.sidebar.group.empty.noSessionsInWorkspace': 'Nog geen sessies in deze werkruimte.',
@@ -1083,6 +1094,7 @@ export const dict: LocaleDictionary = {
   'sessions.sidebar.sessionDialogs.worktree.pathUnavailable': 'Worktreepad niet beschikbaar.',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedWarning': 'Niet-gecommitte wijzigingen worden verworpen.',
   'sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning': 'Kon niet controleren op niet-gecommitte wijzigingen. Ze gaan verloren.',
+  'sessions.sidebar.sessionDialogs.worktree.unpushedSubmodulesWarning': 'Niet-gepushte commits in {paths} gaan verloren.',
   'sessions.sidebar.sessionDialogs.actions.deleteRemoteBranch': 'Remote branch verwijderen',
   'sessions.sidebar.sessionDialogs.actions.remoteBranchInfoUnavailable': 'Informatie over remote branch niet beschikbaar',
   'sessions.sidebar.sessionDialogs.actions.deleteLocalBranch': 'Lokale branch verwijderen',
@@ -1276,6 +1288,7 @@ export const dict: LocaleDictionary = {
   'gitView.history.renderDiffAnyway': 'Toch weergeven',
   'gitView.history.title': 'Geschiedenis',
   'gitView.history.refresh': 'Vernieuwen',
+  'gitView.list.title': 'Lijst',
   'gitView.graph.title': 'Grafiek',
   'gitView.integrate.checking': 'Controleren…',
   'gitView.integrate.cherryPickAbortedToast': 'Cherry-pick afgebroken',
@@ -1340,6 +1353,9 @@ export const dict: LocaleDictionary = {
   'gitView.stashes.description': 'Bewaar, herstel en ruim Git-stashes voor deze repository op.',
   'gitView.stashes.empty.list': 'Nog geen stashes.',
   'gitView.stashes.empty.search': 'Geen overeenkomende stashes.',
+  'gitView.stashes.hashActions.multipleStashes': 'Weggooien en Terugzetten zijn niet beschikbaar zolang er meer dan één stash wordt vermeld. Toepassen herstelt de wijzigingen en behoudt de stash.',
+  'gitView.stashes.hashActions.gitTooOld': 'Weggooien en Terugzetten vereisen Git 2.33.1 of nieuwer; deze Git is {version}. Toepassen herstelt de wijzigingen en behoudt de stash.',
+  'gitView.stashes.hashActions.gitVersionUnknown': 'Weggooien en Terugzetten zijn niet beschikbaar omdat de Git-versie niet kon worden gelezen. Git 2.33.1 of nieuwer is vereist; Toepassen herstelt de wijzigingen en behoudt de stash.',
   'gitView.stashes.includeUntrackedHint': 'Niet-getrackte bestanden worden automatisch meegenomen.',
   'gitView.stashes.fileCount': '{count} bestanden',
   'gitView.stashes.fileCountLoading': 'bestanden tellen...',
@@ -1667,6 +1683,8 @@ export const dict: LocaleDictionary = {
   'walkthrough.export.menuAria': 'Rondleiding exporteren',
   'walkthrough.blocked.noModel.title': 'Geen klein model beschikbaar',
   'walkthrough.blocked.noModel.description': 'Meld u aan bij een modelprovider om een beoordeling te genereren.',
+  'walkthrough.blocked.trustRequired.title': 'Mapvertrouwen vereist',
+  'walkthrough.blocked.trustRequired.description': 'OpenChamber kan geen modellen lezen in {directory} totdat u de configuratie vertrouwt. Vertrouw de map en probeer het opnieuw.',
   'walkthrough.blocked.emptyDiff.title': 'Niets te beoordelen',
   'walkthrough.blocked.emptyDiff.description': 'Er zijn in dit bereik nog geen wijzigingen.',
   'walkthrough.blocked.contextTooSmall.title': 'Deze diff is te groot voor het huidige model',
@@ -2154,6 +2172,7 @@ export const dict: LocaleDictionary = {
   'chat.extensionWait.title': 'Wacht op {title}',
   'chat.extensionWait.status.waking': 'wekt de agent',
   'chat.extensionWait.actions.stop': 'Stoppen met wachten',
+  'chat.extensionWait.actions.stopAll': 'Alles stoppen',
   'chat.extensionWait.toast.stopFailed': 'Kan de server niet bereiken om het wachten te stoppen. Probeer het opnieuw.',
   'chat.draftDirtyNotice.tooltip': 'Er staan niet-gecommitte wijzigingen op deze branch.\nEen nieuwe sessie kan daar een conflict mee veroorzaken. Commit ze eerst of gebruik een andere worktree.',
   'chat.draftDirtyNotice.label': 'Niet-gecommitte wijzigingen',
@@ -2624,12 +2643,10 @@ export const dict: LocaleDictionary = {
   'chat.timeline.empty.session': 'Nog geen berichten in deze sessie',
   'chat.timeline.noTextContent': '[Geen tekstinhoud]',
   'chat.timeline.actions.title': 'Acties',
-  'chat.timeline.actions.revertFromHere': 'Vanaf hier terugdraaien',
   'chat.timeline.actions.forkFromHere': 'Vanaf hier forken',
   'chat.timeline.actions.previousTurn': 'Vorige beurt',
   'chat.timeline.actions.latest': 'Laatste',
   'chat.timeline.help.clickMessage': 'Klik op een bericht om er in het gesprek naartoe te scrollen',
-  'chat.timeline.help.undoToPoint': 'Terug naar dit punt (berichttekst vult het invoerveld)',
   'chat.timeline.help.createSessionFromHere': 'Maak een nieuwe sessie die hier begint',
   'chat.statusRow.todo.status.inProgress': 'In behandeling',
   'chat.statusRow.todo.status.pending': 'Open',
@@ -2655,6 +2672,11 @@ export const dict: LocaleDictionary = {
   'chat.revert.toast.redo': 'Opnieuw uitgevoerd',
   'chat.revert.toast.restored': 'Alle berichten hersteld',
   'chat.revert.toast.filesUnchanged': 'Chat teruggedraaid. Bestanden zijn niet gewijzigd.',
+  "chat.revert.actions.conversationOnly": "Alleen gesprek terugdraaien",
+  "chat.revert.actions.conversationAndFiles": "Gesprek en bestanden terugdraaien",
+  "chat.revert.toast.stagedFiles": "In deze sessie of bij een subagent staat het terugdraaien van bestanden al klaar. Maak dit ongedaan of stuur een nieuw bericht voordat je alleen het gesprek terugdraait.",
+  "chat.revert.toast.cascade": "Dit raakt ook subagenten. OpenCode kan meerdere gesprekken niet veilig tegelijk terugdraaien.",
+  "chat.revert.toast.unsupported": "Deze OpenCode-server kan het gesprek niet afzonderlijk terugdraaien.",
   'chat.revert.toast.failed': 'Kan niet terugdraaien naar dat bericht',
   'chat.toast.opencodeRestartInterrupted.title': 'Chat onderbroken',
   'chat.toast.opencodeRestartInterrupted.description': 'OpenCode is herstart terwijl er nog een antwoord liep. Stuur een bericht om verder te gaan.',
@@ -2688,7 +2710,7 @@ export const dict: LocaleDictionary = {
   'chat.commandAutocomplete.command.scheduleTaskDescription': 'Definieer een geplande taak via een begeleid gesprek.',
   'chat.chatInput.toast.craftGoalFailed': 'Kan het opstellen van de goal niet starten',
   'chat.chatInput.toast.scheduleTaskFailed': 'Kan het instellen van de geplande taak niet starten',
-  'chat.commandAutocomplete.command.catchUpDescription': 'Herstel de context: waar u mee bezig was en waar u verdergaat.',
+  'chat.commandAutocomplete.command.catchUpDescription': 'Bekijk lopend werk in een nieuwe chat. In een bestaande chat kan de agent wijzigingen pushen, PR’s en issues sluiten en de chat als klaar markeren.',
   'chat.commandAutocomplete.command.debugDescription': 'Begeleid onderzoek naar de hoofdoorzaak van een bug, vóór het voorstellen van een oplossing.',
   'chat.commandAutocomplete.command.weighDescription': 'Weeg 2-3 aanpakken met afwegingen en een aanbeveling af voordat u commit.',
   'chat.commandAutocomplete.command.exploreDescription': 'Krijg greep op deze codebase: een rondleiding op hoog niveau door de architectuur en de belangrijkste onderdelen.',
@@ -2803,6 +2825,8 @@ export const dict: LocaleDictionary = {
   'chat.messageBody.toast.copied': 'Gekopieerd naar het klembord',
   'chat.messageBody.actions.savingImage': 'Afbeelding opslaan...',
   'chat.messageBody.actions.saveAsImage': 'Opslaan als afbeelding',
+  'chat.messageBody.actions.copyAsImage': 'Kopiëren als afbeelding',
+  'chat.messageBody.actions.saveAndCopyAsImage': 'Afbeelding opslaan en kopiëren',
   'chat.messageSelection.action': 'Berichten selecteren',
   'chat.messageSelection.count': 'Geselecteerd: {count}',
   'chat.messageSelection.empty': 'Niets geselecteerd',
@@ -2810,6 +2834,8 @@ export const dict: LocaleDictionary = {
   'chat.messageSelection.copyMarkdown': 'Markdown kopiëren',
   'chat.messageSelection.copyMarkdownShort': 'Markdown',
   'chat.messageSelection.saveImage': 'Afbeelding opslaan',
+  'chat.messageSelection.copyImage': 'Afbeelding kopiëren',
+  'chat.messageSelection.saveAndCopyImage': 'Afbeelding opslaan en kopiëren',
   'chat.messageSelection.saveImageShort': 'Afbeelding',
   'chat.messageSelection.selectPrompt': 'Prompt selecteren',
   'chat.messageSelection.selectAnswer': 'Antwoord selecteren',
@@ -2842,6 +2868,10 @@ export const dict: LocaleDictionary = {
   'chat.messageBody.toast.savePlanFailed': 'Kan het plan niet opslaan',
   'chat.messageBody.toast.planSaved': 'Plan opgeslagen',
   'chat.messageBody.toast.imageSaved': 'Afbeelding opgeslagen',
+  'chat.messageBody.toast.imageCopied': 'Afbeelding gekopieerd',
+  'chat.messageBody.toast.imageSavedAndCopied': 'Afbeelding opgeslagen en gekopieerd',
+  'chat.messageBody.toast.imageCopyFailed': 'Kan de afbeelding niet naar het klembord kopiëren',
+  'chat.messageBody.toast.imageSavedCopyFailed': 'Afbeelding opgeslagen, maar kopiëren naar het klembord is mislukt',
   'chat.messageBody.toast.generateImageFailed': 'Kan de afbeelding niet genereren',
   'chat.chatInput.actions.commands': 'Opdrachten',
   'chat.chatInput.actions.attachFiles': 'Bestanden toevoegen',
@@ -2857,6 +2887,19 @@ export const dict: LocaleDictionary = {
   'chat.chatInput.placeholder.chat': 'Plan, bouw of vraag. @ om te vermelden, $ voor skills, / voor opdrachten',
   'chat.chatInput.placeholder.chatCompact': 'Plan, bouw of vraag',
   'chat.chatInput.placeholder.selectSession': 'Selecteer of maak een sessie om te beginnen met chatten',
+  'voice.chat.mode': 'Gesprek',
+  'voice.chat.starting': 'Starten…',
+  'voice.chat.speaking': 'Je spreekt',
+  'voice.chat.reading': 'Agent spreekt',
+  'voice.chat.working': 'Agent werkt',
+  'voice.chat.failed': 'Audiofout. Probeer opnieuw.',
+  'voice.chat.paused': 'Microfoon uit',
+  'voice.chat.listening': 'Luistert · Automatisch sturen',
+  'voice.chat.stop': 'Agent stoppen',
+  'voice.chat.mute': 'Dempen',
+  'voice.chat.resume': 'Hervatten',
+  'voice.chat.end': 'Einde',
+  'voice.chat.switchHere': 'Hier praten',
   'chat.dictation.start': 'Dictaat starten',
   'chat.dictation.overlayAria': 'Dictaat',
   'chat.dictation.downloadingModel': 'Spraakmodel downloaden...',
@@ -3968,6 +4011,7 @@ export const dict: LocaleDictionary = {
   'chat.permissionCard.alwaysAllow': 'Altijd toestaan',
   'chat.permissionCard.alwaysAllowPatterns': 'Altijd: {patterns}',
   'chat.permissionCard.deny': 'Weigeren',
+  'chat.permissionCard.denyReasonPlaceholder': 'Vertel de agent wat hij in plaats daarvan moet doen (optioneel)',
   'chat.permissionCard.replaceAll': 'Vervangt elk voorkomen',
   'chat.compaction.running': 'Gesprek wordt ingekort',
   'chat.compaction.completed': 'Gesprek ingekort',
@@ -4162,6 +4206,7 @@ export const dict: LocaleDictionary = {
   'sessions.scheduledTasks.editor.worktree.hint': 'Elke uitvoering krijgt een eigen worktree en branch.',
   'sessions.scheduledTasks.editor.check.label': 'Alleen uitvoeren als',
   'sessions.scheduledTasks.editor.check.hint': 'Voert deze opdracht vóór elke uitvoering uit in de projectmap. Als die niets uitvoert of eindigt met code 1, wordt de uitvoering overgeslagen. Anders wordt de uitvoer aan de prompt toegevoegd.',
+  'sessions.scheduledTasks.editor.checkOnChange.label': 'Overslaan als de uitvoer niet is veranderd sinds de laatst verzonden prompt',
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': 'Bronbranch',
   'sessions.scheduledTasks.editor.worktree.cleanup.label': 'Worktree na de run opruimen',
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': 'De worktree en zijn branch worden verwijderd als de run eindigt.',

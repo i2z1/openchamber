@@ -10,6 +10,7 @@ import { routingI18n } from './routing.i18n';
 import { pluginPanelI18n } from './plugin-panel.i18n';
 import { surfacePanelI18n } from './surface-panel.i18n';
 import { fileArtifactsI18n } from './file-artifacts.i18n';
+import { imageViewerI18n } from './image-viewer.i18n';
 import { fileContentSearchI18n } from './file-content-search.i18n';
 import { fileDownloadsI18n } from './file-downloads.i18n';
 import { fileEditorAidsI18n } from './file-editor-aids.i18n';
@@ -35,6 +36,7 @@ import { webSearchI18n } from './websearch.i18n';
 import { sessionWarmingI18n } from './session-warming.i18n';
 import { sessionCostI18n } from './session-cost.i18n';
 import { connectionHeartbeatI18n } from './connection-heartbeat.i18n';
+import { scheduledTaskProjectsI18n } from './scheduled-task-projects.i18n';
 import { machineUsageI18n } from './machine-usage.i18n';
 import { openCodeProxyI18n } from './opencode-proxy.i18n';
 import { workStatusAccountsI18n } from './work-status-accounts.i18n';
@@ -43,6 +45,7 @@ import { usageAccountSourceI18n } from './usage-account-source.i18n';
 import { heapSnapshotI18n } from './heap-snapshot.i18n';
 import { consoleBudgetsI18n } from './console-budgets.i18n';
 import { imageToolI18n } from './image-tool.i18n';
+import { openCodeVoiceI18n } from './opencode-voice.i18n';
 import { sharePagesI18n } from './share-pages.i18n';
 import { receivedPagesI18n } from './received-pages.i18n';
 import { accountPagesI18n } from './account-pages.i18n';
@@ -92,6 +95,7 @@ import { markdownOutlineI18n } from './markdown-outline.i18n';
 import { markdownGithubI18n } from './markdown-github.i18n';
 import { autocompleteScopeI18n } from './autocomplete-scope.i18n';
 import { chatExchangeI18n } from './chat-exchange.i18n';
+import { pinnedRowI18n } from './pinned-row.i18n';
 import { integrateConflictI18n } from './integrate-conflict.i18n';
 import { workflowsI18n } from './workflows.i18n';
 import { workflowsPanelI18n } from './workflows-panel.i18n';
@@ -247,6 +251,7 @@ export const dict = {
   ...pluginPanelI18n.it,
   ...surfacePanelI18n.it,
   ...fileArtifactsI18n.it,
+  ...imageViewerI18n.it,
   ...fileContentSearchI18n.it,
   ...fileDownloadsI18n.it,
   ...fileEditorAidsI18n.it,
@@ -275,6 +280,7 @@ export const dict = {
   ...sessionWarmingI18n.it,
   ...sessionCostI18n.it,
   ...connectionHeartbeatI18n.it,
+  ...scheduledTaskProjectsI18n.it,
   ...machineUsageI18n.it,
   ...openCodeProxyI18n.it,
   ...workStatusAccountsI18n.it,
@@ -283,6 +289,7 @@ export const dict = {
   ...heapSnapshotI18n.it,
   ...consoleBudgetsI18n.it,
   ...imageToolI18n.it,
+  ...openCodeVoiceI18n.it,
   ...sharePagesI18n.it,
   ...receivedPagesI18n.it,
   ...accountPagesI18n.it,
@@ -330,6 +337,7 @@ export const dict = {
   ...markdownGithubI18n['it'],
   ...autocompleteScopeI18n['it'],
   ...chatExchangeI18n['it'],
+  ...pinnedRowI18n['it'],
   ...integrateConflictI18n['it'],
   ...workflowsI18n['it'],
   ...workflowsPanelI18n['it'],
@@ -622,6 +630,8 @@ export const dict = {
   'sessions.scheduledTasks.editor.targetHint': "Attende nella coda dei messaggi finché la sessione non è inattiva. «Usa valori predefiniti» mantiene la sessione di destinazione selezionata.",
   'sessions.scheduledTasks.editor.targetLoadFailed': "Impossibile caricare le sessioni di questo progetto.",
   'sessions.scheduledTasks.editor.targetRetry': "Riprova",
+  'sessions.scheduledTasks.editor.chatsCatalogFailed': 'Impossibile caricare i modelli e gli agenti delle Chat.',
+  'sessions.scheduledTasks.editor.projectRemoved': 'Questo progetto è stato rimosso, quindi i suoi modelli e agenti non possono essere caricati.',
   'sessions.scheduledTasks.editor.targetRequired': "Seleziona una sessione di destinazione.",
   'sessions.scheduledTasks.editor.target.search': "Cerca sessioni",
   'sessions.scheduledTasks.editor.target.empty': "Nessuna sessione in questo progetto.",
@@ -920,19 +930,19 @@ export const dict = {
   'sessions.sidebar.group.pr.mergeable': "Unibile",
   'sessions.sidebar.group.pr.mergeState': "Stato del merge: {state}",
   'sessions.sidebar.group.pr.status.merged': "Unito",
-  'sessions.sidebar.group.pr.status.readyToMerge': "Pronto per il merge",
-  'sessions.sidebar.group.pr.status.open': "PR aperta",
-  'sessions.sidebar.group.mr.status.open': "MR aperta",
-  'sessions.sidebar.group.pr.status.mergeConflicts': "Conflitti di merge",
-  'sessions.sidebar.group.pr.status.mergeBlocked': "Merge bloccato",
-  'sessions.sidebar.group.pr.status.checksFailing': "Controlli non superati",
-  'sessions.sidebar.group.pr.status.checksRunning': "Controlli in corso",
-  'sessions.sidebar.group.issue.status.open': "Issue aperta",
+  'sessions.sidebar.group.pr.status.readyToMerge': "Pronta",
+  'sessions.sidebar.group.pr.status.open': "Aperta",
+  'sessions.sidebar.group.mr.status.open': "Aperta",
+  'sessions.sidebar.group.pr.status.mergeConflicts': "Conflitti",
+  'sessions.sidebar.group.pr.status.mergeBlocked': "Bloccata",
+  'sessions.sidebar.group.pr.status.checksFailing': "Falliti",
+  'sessions.sidebar.group.pr.status.checksRunning': "In corso",
+  'sessions.sidebar.group.issue.status.open': "Aperta",
   'sessions.sidebar.group.issue.status.completed': "Completata",
   'sessions.sidebar.group.issue.status.notPlanned': "Non pianificata",
   'sessions.sidebar.group.issue.status.duplicate': "Duplicata",
-  'sessions.sidebar.group.pr.status.draft': "PR in bozza",
-  'sessions.sidebar.group.mr.status.draft': "MR in bozza",
+  'sessions.sidebar.group.pr.status.draft': "Bozza",
+  'sessions.sidebar.group.mr.status.draft': "Bozza",
   'sessions.sidebar.group.pr.status.closed': "Chiusa",
   'sessions.sidebar.group.empty.noArchivedSessions': "Nessuna sessione archiviata.",
   'sessions.sidebar.group.empty.noSessionsInWorkspace': "Nessuna sessione in quest'area di lavoro.",
@@ -995,6 +1005,7 @@ export const dict = {
   'sessions.sidebar.sessionDialogs.worktree.pathUnavailable': "Percorso del worktree non disponibile.",
   'sessions.sidebar.sessionDialogs.worktree.uncommittedWarning': "Le modifiche non sottoposte a commit andranno perse.",
   'sessions.sidebar.sessionDialogs.worktree.uncommittedCheckFailedWarning': "Impossibile verificare le modifiche non committate. Andranno perse.",
+  'sessions.sidebar.sessionDialogs.worktree.unpushedSubmodulesWarning': 'I commit non inviati in {paths} andranno persi.',
   'sessions.sidebar.sessionDialogs.actions.deleteRemoteBranch': "Elimina branch remoto",
   'sessions.sidebar.sessionDialogs.actions.remoteBranchInfoUnavailable': "Informazioni sul branch remoto non disponibili",
   'sessions.sidebar.sessionDialogs.actions.deleteLocalBranch': "Elimina branch locale",
@@ -1183,6 +1194,7 @@ export const dict = {
   'gitView.history.renamedNoDiff': "File rinominato — diff non supportato",
   'gitView.history.renderDiffAnyway': "Visualizza comunque",
   'gitView.history.title': "Cronologia",
+  'gitView.list.title': 'Elenco',
   'gitView.graph.title': "Grafo",
   'gitView.integrate.checking': "Verifica…",
   'gitView.integrate.cherryPickAbortedToast': "Cherry-pick annullato",
@@ -1244,6 +1256,9 @@ export const dict = {
   'gitView.stashes.description': "Salva, ripristina e ripulisci gli stash Git di questo repository.",
   'gitView.stashes.empty.list': "Nessuno stash per ora.",
   'gitView.stashes.empty.search': "Nessuno stash corrispondente.",
+  'gitView.stashes.hashActions.multipleStashes': 'Elimina e Pop non sono disponibili quando è elencato più di uno stash. Applica ripristina le modifiche e mantiene lo stash.',
+  'gitView.stashes.hashActions.gitTooOld': 'Elimina e Pop richiedono Git 2.33.1 o successivo; questo Git è {version}. Applica ripristina le modifiche e mantiene lo stash.',
+  'gitView.stashes.hashActions.gitVersionUnknown': 'Elimina e Pop non sono disponibili perché non è stato possibile leggere la versione di Git. È necessario Git 2.33.1 o successivo; Applica ripristina le modifiche e mantiene lo stash.',
   'gitView.stashes.includeUntrackedHint': "I file non tracciati vengono inclusi automaticamente.",
   'gitView.stashes.fileCount': "{count} file",
   'gitView.stashes.fileCountLoading': "conteggio dei file...",
@@ -1896,6 +1911,7 @@ export const dict = {
   'chat.extensionWait.title': "In attesa di {title}",
   'chat.extensionWait.status.waking': "risveglio dell'agente",
   'chat.extensionWait.actions.stop': "Smetti di attendere",
+  'chat.extensionWait.actions.stopAll': 'Smetti di attendere tutto',
   'chat.extensionWait.toast.stopFailed': "Impossibile raggiungere il server per interrompere l'attesa. Riprova.",
   'chat.draftDirtyNotice.tooltip': "Hai modifiche non incluse in un commit su questo branch.\nUna nuova sessione potrebbe entrare in conflitto. Potresti volerle prima includere in un commit o usare un altro worktree.",
   'chat.draftDirtyNotice.label': "Modifiche non committate",
@@ -2356,12 +2372,10 @@ export const dict = {
   'chat.timeline.empty.session': "Nessun messaggio in questa sessione",
   'chat.timeline.noTextContent': "[Nessun contenuto testuale]",
   'chat.timeline.actions.title': "Azioni",
-  'chat.timeline.actions.revertFromHere': "Annulla da qui",
   'chat.timeline.actions.forkFromHere': "Crea una diramazione da qui",
   'chat.timeline.actions.previousTurn': "Turno precedente",
   'chat.timeline.actions.latest': "Più recente",
   'chat.timeline.help.clickMessage': "Fai clic su un messaggio per raggiungerlo nella conversazione",
-  'chat.timeline.help.undoToPoint': "Annulla fino a questo punto (il testo del messaggio verrà inserito nell'input)",
   'chat.timeline.help.createSessionFromHere': "Crea una nuova sessione a partire da qui",
   'chat.statusRow.todo.status.inProgress': "In corso",
   'chat.statusRow.todo.status.pending': "In attesa",
@@ -2386,6 +2400,11 @@ export const dict = {
   'chat.revert.toast.redo': "Ripetuto",
   'chat.revert.toast.restored': "Tutti i messaggi ripristinati",
   'chat.revert.toast.filesUnchanged': "Chat ripristinata. I file non sono stati modificati.",
+  "chat.revert.actions.conversationOnly": "Riavvolgi solo la conversazione",
+  "chat.revert.actions.conversationAndFiles": "Riavvolgi conversazione e file",
+  "chat.revert.toast.stagedFiles": "In questa sessione o in un sottoagente è già in sospeso un ripristino dei file. Annullalo o invia un nuovo messaggio prima di riavvolgere solo la conversazione.",
+  "chat.revert.toast.cascade": "Questa azione coinvolge dei sottoagenti. OpenCode non può riavvolgere più conversazioni insieme in sicurezza.",
+  "chat.revert.toast.unsupported": "Il riavvolgimento della sola conversazione non è disponibile su questo server OpenCode.",
   'chat.revert.toast.failed': "Impossibile tornare a quel messaggio",
   'chat.toast.opencodeRestartInterrupted.title': "Chat interrotta",
   'chat.toast.opencodeRestartInterrupted.description': "OpenCode si è riavviato mentre una risposta era ancora in corso. Invia un messaggio per continuare.",
@@ -2417,7 +2436,7 @@ export const dict = {
   'chat.commandAutocomplete.command.featurePlanDescription': "Avvia una sessione di pianificazione guidata e interattiva per una nuova funzionalità.",
   'chat.commandAutocomplete.command.craftGoalDescription': "Trasforma un'idea o un'attività in un obiettivo chiaro e verificabile.",
   'chat.chatInput.toast.craftGoalFailed': "Impossibile avviare la creazione dell'obiettivo",
-  'chat.commandAutocomplete.command.catchUpDescription': "Ristabilisci il contesto: cosa stavi facendo e da dove riprendere.",
+  'chat.commandAutocomplete.command.catchUpDescription': "In una nuova chat, riepiloga il lavoro in corso. In una chat esistente, l'agente può inviare modifiche, chiudere PR e issue e segnare la chat come completata.",
   'chat.commandAutocomplete.command.debugDescription': "Indagine guidata sulla causa principale di un bug prima di proporre una correzione.",
   'chat.commandAutocomplete.command.weighDescription': "Valuta 2-3 approcci con relativi compromessi e una raccomandazione prima di procedere.",
   'chat.commandAutocomplete.command.btwDescription': "Fai una domanda collaterale in una sessione figlia temporanea senza deviare questa chat.",
@@ -2571,6 +2590,19 @@ export const dict = {
   'chat.chatInput.placeholder.chat': "Pianifica, crea o chiedi. @ per menzionare, $ per le skill, / per i comandi",
   'chat.chatInput.placeholder.chatCompact': "Pianifica, crea o chiedi",
   'chat.chatInput.placeholder.selectSession': "Seleziona o crea una sessione per iniziare a chattare",
+  'voice.chat.mode': 'Conversazione',
+  'voice.chat.starting': 'Avvio…',
+  'voice.chat.speaking': 'Stai parlando',
+  'voice.chat.reading': 'L’agente parla',
+  'voice.chat.working': 'L’agente lavora',
+  'voice.chat.failed': 'Errore audio. Riprova.',
+  'voice.chat.paused': 'Microfono spento',
+  'voice.chat.listening': 'In ascolto · Invio automatico',
+  'voice.chat.stop': 'Ferma agente',
+  'voice.chat.mute': 'Silenzia',
+  'voice.chat.resume': 'Riprendi',
+  'voice.chat.end': 'Termina',
+  'voice.chat.switchHere': 'Parla qui',
   'chat.dictation.start': "Avvia la dettatura",
   'chat.dictation.overlayAria': "Dettatura",
   'chat.dictation.downloadingModel': "Download del modello vocale...",
@@ -3505,6 +3537,7 @@ export const dict = {
   'chat.message.context.codeCommentFile': "Commento su {file}",
   'chat.message.context.chatQuote': "Citato da un messaggio precedente",
   'chat.message.context.showQuoteSource': "Mostra nel messaggio originale",
+  'chat.message.context.jumpToUserMessage': "Vai al messaggio utente",
   'chat.message.context.fileQuote': "Selezione da {file}",
   'chat.chatInput.chatQuoteContextRemove': "Rimuovi le citazioni della chat",
   'chat.chatInput.contextPreview.edit': "Modifica commento",
@@ -3723,6 +3756,8 @@ export const dict = {
   'walkthrough.export.menuAria': "Esporta walkthrough",
   'walkthrough.blocked.noModel.title': "Nessun modello piccolo disponibile",
   'walkthrough.blocked.noModel.description': "Accedi a un provider di modelli per generare una revisione.",
+  'walkthrough.blocked.trustRequired.title': "Cartella non attendibile",
+  'walkthrough.blocked.trustRequired.description': "OpenChamber non può leggere i modelli in {directory} finché non ne approvi la configurazione. Approva la cartella e riprova.",
   'walkthrough.blocked.emptyDiff.title': "Niente da esaminare",
   'walkthrough.blocked.emptyDiff.description': "Non ci sono ancora modifiche in questo ambito.",
   'walkthrough.blocked.contextTooSmall.title': "Questo diff è troppo grande per il modello corrente",
@@ -3986,6 +4021,7 @@ export const dict = {
   'chat.permissionCard.alwaysAllow': "Consenti sempre",
   'chat.permissionCard.alwaysAllowPatterns': "Sempre: {patterns}",
   'chat.permissionCard.deny': "Nega",
+  'chat.permissionCard.denyReasonPlaceholder': 'Di all’agente cosa fare invece (facoltativo)',
   'chat.permissionCard.replaceAll': "Sostituisce ogni occorrenza",
   'chat.compaction.running': "Compattazione della conversazione",
   'chat.compaction.completed': "Conversazione compattata",
@@ -4161,6 +4197,7 @@ export const dict = {
   'sessions.scheduledTasks.editor.worktree.hint': "Ogni esecuzione ha il proprio worktree e branch.",
   'sessions.scheduledTasks.editor.check.label': "Esegui solo se",
   'sessions.scheduledTasks.editor.check.hint': "Esegue questo comando nella cartella del progetto prima di ogni esecuzione. Se non stampa nulla o esce con codice 1, l'esecuzione viene saltata. Altrimenti il suo output viene aggiunto al prompt.",
+  'sessions.scheduledTasks.editor.checkOnChange.label': "Salta se l'output non è cambiato dall'ultimo prompt inviato",
   'sessions.scheduledTasks.editor.worktree.baseBranch.label': "Branch di origine",
   'sessions.scheduledTasks.editor.worktree.cleanup.label': "Pulisci il worktree dopo l'esecuzione",
   'sessions.scheduledTasks.editor.worktree.cleanup.hint': "Il worktree e il suo branch vengono rimossi al termine dell'esecuzione.",
@@ -4204,4 +4241,18 @@ export const dict = {
   'chat.promptHistorySearch.attachmentsPlural': "{count} allegati",
   'chat.promptHistorySearch.hint': "↑ ↓ per scorrere · Invio per caricare · Esc per chiudere",
   'helpDialog.item.searchPromptHistory': "Cerca nella cronologia dei prompt (input della chat)",
+  'chat.messageBody.actions.copyAsImage': "Copia come immagine",
+  'chat.messageBody.actions.saveAndCopyAsImage': "Salva e copia immagine",
+  'chat.messageSelection.copyImage': "Copia immagine",
+  'chat.messageSelection.saveAndCopyImage': "Salva e copia immagine",
+  'chat.messageBody.toast.imageCopied': "Immagine copiata",
+  'chat.messageBody.toast.imageSavedAndCopied': "Immagine salvata e copiata",
+  'chat.messageBody.toast.imageCopyFailed': "Impossibile copiare l'immagine negli appunti",
+  'chat.messageBody.toast.imageSavedCopyFailed': "Immagine salvata, ma la copia negli appunti non è riuscita",
+  'settings.openchamber.visual.field.imageExportTarget': "Salvataggio di un'immagine",
+  'settings.openchamber.visual.field.imageExportTargetAria': "Cosa succede quando si salva un'immagine",
+  'settings.openchamber.visual.field.imageExportTargetInfo': "L'azione immagine nel menu di un messaggio scrive un file PNG, mette l'immagine negli appunti o fa entrambe le cose, e la sua etichetta segue questa scelta.",
+  'settings.openchamber.visual.option.imageExportTarget.file.label': "Salva su file",
+  'settings.openchamber.visual.option.imageExportTarget.clipboard.label': "Copia negli appunti",
+  'settings.openchamber.visual.option.imageExportTarget.both.label': "Fai entrambe le cose",
 };

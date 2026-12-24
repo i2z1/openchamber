@@ -1,3 +1,4 @@
+import type { CommandPosition } from '../openchamber-sessions/command-position.js';
 import type { ControlOptions } from './service.js';
 import type { TextMessage } from './session-text-messages.js';
 import type { FolderRef } from './session-folders.js';
@@ -34,6 +35,8 @@ export interface SessionActionResult {
   folder?: FolderRef;
   folderError?: string;
   promptDispatched: boolean;
+  assignmentId?: string;
+  commandPosition?: CommandPosition;
   baselineAssistantMessageId?: string;
   baselineIdleRecordId?: string | null;
   lastAssistantMessage?: TextMessage | null;
@@ -64,6 +67,10 @@ export interface SessionControlExecute {
 }
 
 export interface ControlInput {
+  poolId?: unknown;
+  selectedKey?: unknown;
+  squadId?: unknown;
+  squad?: unknown;
   name?: unknown;
   title?: unknown;
   model?: unknown;
@@ -80,6 +87,7 @@ export interface ControlInput {
   goalTokenBudget?: unknown;
   permissionAutoAccept?: unknown;
   check?: unknown;
+  checkOnChange?: unknown;
   runInWorktree?: unknown;
   cleanupWorktree?: unknown;
   baseBranch?: unknown;
@@ -101,14 +109,26 @@ export interface ControlInput {
   inWork?: unknown;
   busy?: unknown;
   mine?: unknown;
+  peers?: unknown;
   state?: unknown;
   summary?: unknown;
   waitingFor?: unknown;
   waitingOn?: unknown;
+  waitOver?: unknown;
   minutes?: unknown;
   question?: unknown;
   leads?: unknown;
   brief?: unknown;
+  before?: unknown;
+  compact?: unknown;
+  locale?: unknown;
+  topic?: unknown;
+  decision?: unknown;
+  supersedes?: unknown;
+  directionId?: unknown;
+  reply?: unknown;
+  confirm?: unknown;
+  enabled?: unknown;
   edits?: unknown;
   strands?: unknown;
   tracks?: unknown;
@@ -176,6 +196,13 @@ export interface ControlInput {
   args?: unknown;
   url?: unknown;
   waitId?: unknown;
+  watchId?: unknown;
+  mode?: unknown;
+  childIds?: unknown;
+  cursor?: unknown;
+  window?: unknown;
+  remainingPercent?: unknown;
+  reset?: unknown;
   prompt?: unknown;
   count?: unknown;
   aspect?: unknown;

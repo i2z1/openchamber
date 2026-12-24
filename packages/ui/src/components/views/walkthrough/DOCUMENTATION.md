@@ -58,6 +58,33 @@ published pull request snapshots, comment origins and shared diff search.
   Marking a file reviewed collapses every run of that file in the walkthrough;
   when the file's hunks change or it leaves the scope, the mark clears and the
   file expands again.
+- A file git quotes in a patch, such as `café.ts`, carries git's text for its
+  name as `fileKey` (`caf\303\251.ts`). The server supplies `legacyPath` only
+  when that previous spelling identifies exactly one readable file in the
+  diff. Renames, copies and colliding spellings have no mapping. A routine
+  note can follow that mapping for an immutable commit. An escaped label
+  alone in a mutable comparison stays detached, including after refresh.
+  A Reviewed mark also needs an exact match
+  with the current Walkthrough fingerprint and an unused destination key.
+  Changes cannot confirm the old spelling. A new mark for a literal filepath
+  with the same spelling uses a separate key; unmark and refresh can clear
+  that mark without touching the old one.
+- An unsent diff comment can follow `legacyPath` within the same runtime,
+  worktree and chat when its full commit hash matches and the destination has
+  no draft in that comparison. For old drafts without a recorded source
+  worktree, the saved draft's worktree and immutable commit establish the
+  comparison. Mutable comparisons keep their old labels. New Walkthrough
+  drafts record their source worktree and identify the file separately from
+  its label.
+- A file whose name has no readable form shows in git's quotes and gets no
+  change request review: its comments stay drafts for the agent, because the
+  shown text is no path the forge knows (`hasReadableName`). A readable path
+  identical to that label has its own Reviewed mark and drafts, including
+  in the filter and after refresh.
+- On upgrade, a previously misparsed ` b/` header can require regenerating
+  the walkthrough. A changed rename fingerprint can invalidate an old
+  Reviewed mark. Unreadable untracked names omitted by the Git path decoder
+  are outside the walkthrough.
 - Unreviewed files only hides the reviewed runs, including uncovered changes.
   The explanation, contents and step navigation stay available. Find searches
   the remaining runs and keeps their original identifiers so the same match
@@ -95,7 +122,9 @@ prevents it from flickering during model and language changes.
 Model limitations offer a replacement model beside the refusal and name the
 model actually tried, preferring generation-error details over readiness
 details. An unsupported server offers Retry here so the read can resume after
-an update; unclassified provider errors show a bounded excerpt with the full
+an update. An untrusted folder offers the trust prompt here; confirming it only
+reads the review again in the selected language, because generation spends
+tokens and stays a separate click. Unclassified provider errors show a bounded excerpt with the full
 message available in the title.
 
 ### Why stages describe phases and not elapsed time

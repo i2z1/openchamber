@@ -4,7 +4,12 @@ import type { SessionGroup, SessionNode } from './types';
 import type { ProjectSection } from './projects/sessionProjectRender';
 import { getWorkFolderOwnerKey } from './sessions/sessionFolderIdentity';
 import type { SessionSidebarBlock } from './sessionSidebarBlocks';
+import { EMPTY_SIDEBAR_SECTION_FILTER, type SidebarWorkFacts } from '@/lib/sidebarSections';
+import { createProjectIdFromPath } from '@/lib/projectId';
+import type { MachineSidebar } from './list/machineProjects';
+import { buildSidebarBlocks, resolveComputersMembership, resolveSidebarComputer } from './sections/sidebarComputers';
 import { buildSessionSidebarRowModel, resolveSessionSidebarStickyHeader, runExpansionKey, type SessionSidebarActivityItem, type SessionSidebarGroupStatus, type SessionSidebarRowModelArgs, type SessionSidebarTimelineEntry, type SessionSidebarWorkEntry } from './sessionSidebarRowModel';
+import { getSessionNodesActivityState } from './sessions/collapsedActivityState';
 import { deriveSessionRowBulkSelectAll } from './sessions/sessionRowOrder';
 import { buildMultiRunIndex } from '@/lib/multirun/runs';
 import { withMultiRunMembership } from '@/lib/multirun/identity';
@@ -15,6 +20,8 @@ import { opencodeClient } from '@/lib/opencode/client';
 import { buildSidebarWorkIndex, buildWorktreeArchiveAnchors } from './works/sidebarWorks';
 import { buildTimelineEntries } from './list/timelineEntries';
 import { getSessionLifecycleOrderValue, orderSessionsByLifecycleScopes, resetSessionOrdering } from '@/sync/session-ordering';
+import { selectFinishedWorks } from './works/workActions';
+import { collectTimelineFolderNodes, projectDefaultPins, projectPinnedSessionRows, retainsSectionWorktree } from './list/sessionRowProjection';
 
 const timelineItem = (id: string, overrides: Partial<SessionSidebarActivityItem> = {}): SessionSidebarActivityItem => ({
   node: { session: session(id), children: [], worktree: null },
@@ -88,6 +95,361 @@ const args = (sections: ProjectSection[]): SessionSidebarRowModelArgs => ({
 });
 
 describe('buildSessionSidebarRowModel', () => {
+  test('Sessions keeps space and machine worktree rows grouped, including machine pins', () => {
+    const space = group([node('space-root')], {
+      id: 'space:one', isMain: false, directory: '/spaces/one',
+      space: { id: 'one', name: 'one', state: 'complete', projectDirectory: '/repo', directory: '/spaces/one' },
+    });
+    const directory = '/nodes/f0f00f5875a1/home/me/app-fix';
+    const machine = group([node('machine-root')], {
+      id: 'remote', isMain: false, directory,
+      machine: { nodeId: 'f0f00f5875a1', name: 'island', directory },
+      worktree: { path: directory, projectDirectory: '/repo', branch: 'fix', label: 'fix', pinnedAt: 1 },
+    });
+    const input = args([project([group([]), space, machine])]);
+    input.sessionRows = true;
+    const index = buildSidebarWorkIndex(input.sections, true);
+    expect(index.bySessionId.get('space-root')?.kind).toBe('group');
+    expect(index.bySessionId.get('machine-root')?.kind).toBe('group');
+    const pins = index.groupWorks.filter((ref) => ref.group === machine);
+    expect(projectPinnedSessionRows(true, [], pins, () => { throw new Error('Unexpected machine projection'); })).toEqual(pins);
+    const rows = buildSessionSidebarRowModel(input).rows;
+    expect(rows.flatMap((row) => row.kind === 'group-header' ? [row.group.id] : []).sort()).toEqual(['remote', 'space:one']);
+    expect(rows.flatMap((row) => row.kind === 'session' && row.ownsWork ? [row.node.session.id] : [])).toEqual(['machine-root']);
+  });
+
+  test('Sessions retains a custom worktree pin when all its sessions belong to other pin lists', () => {
+    const item = node('review');
+    item.session.metadata = { openchamber: { pinned: { at: 1, list: 'reviews' } } };
+    const wt = group([item], {
+      id: 'wt', isMain: false, directory: '/wt',
+      worktree: { path: '/wt', projectDirectory: '/repo', branch: 'topic', label: 'topic', pinnedAt: 10, pinList: 'waiting' },
+    });
+    const ref = { kind: 'group' as const, key: 'project-a:wt', projectId: 'project-a', group: wt };
+    expect(retainsSectionWorktree(true, ref)).toBe(true);
+    expect(retainsSectionWorktree(true, { ...ref, group: { ...wt, sessions: [node('inherits')] } })).toBe(false);
+    const input = args([project([wt])]);
+    input.sessionRows = true;
+    input.blocks = [{
+      kind: 'custom', id: 'waiting', name: 'Waiting', hideWhenEmpty: true, preview: false,
+      entries: [{ kind: 'group', groupKey: ref.key, projectId: ref.projectId, group: wt }],
+    }];
+    const model = buildSessionSidebarRowModel(input);
+    expect(model.rows.some((row) => row.kind === 'group-header' && row.groupKey === ref.key)).toBe(true);
+  });
+
+  test('timeline discovery includes worktree-local folder sessions in Sessions mode', () => {
+    const item = node('issue-session');
+    const wt = group([item, node('outside')], {
+      id: 'wt', isMain: false, directory: '/wt',
+      worktree: { path: '/wt', projectDirectory: '/repo', branch: 'topic', label: 'topic' },
+    });
+    const sections = [project([group([]), wt])];
+    const members = new Map([[item.session.id, { folderId: 'local', projectId: sections[0].project.id }]]);
+    expect(collectTimelineFolderNodes(sections, members, true)).toEqual([item]);
+    expect(collectTimelineFolderNodes(sections, members, false)).toEqual([]);
+  });
+
+  test('Sessions retains a default worktree pin when its conversation belongs to a custom pin list', () => {
+    const item = node('review');
+    item.session.metadata = { openchamber: { pinned: { at: 1, list: 'reviews' } } };
+    const wt = group([item], {
+      id: 'wt', isMain: false, directory: '/wt',
+      worktree: { path: '/wt', projectDirectory: '/repo', branch: 'topic', label: 'topic', pinnedAt: 10 },
+    });
+    const ref = { kind: 'group' as const, key: 'project-a:wt', projectId: 'project-a', group: wt };
+    expect(projectPinnedSessionRows(true, [], [ref], () => {
+      throw new Error('Custom pin must not be projected into the default list');
+    })).toEqual([ref]);
+    const input = args([project([wt])]);
+    input.sessionRows = true;
+    input.pinnedWorktrees = [{ kind: 'group', groupKey: ref.key, projectId: ref.projectId, group: wt }];
+    input.movedSessionIds = new Set(['review']);
+    const model = buildSessionSidebarRowModel(input);
+    expect(model.rows.some((row) => row.kind === 'group-header' && row.groupKey === ref.key)).toBe(true);
+  });
+
+  test('project and zone session rows inherit the worktree pin for their work action', () => {
+    const item = node('review');
+    const wt = group([item], {
+      id: 'wt', isMain: false, directory: '/wt',
+      worktree: { path: '/wt', projectDirectory: '/repo', branch: 'topic', label: 'topic', pinnedAt: 10 },
+    });
+    const input = args([project([wt])]);
+    input.sessionRows = true;
+    input.workEntries = sessionWorks([timelineItem('review', { node: item, groupDirectory: '/wt' })]);
+    const rows = buildSessionSidebarRowModel(input).rows.filter((row) => row.kind === 'session');
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => [row.ownsWork, row.worktreePin])).toEqual([[true, { directory: '/wt', list: 'pinned' }], [true, { directory: '/wt', list: 'pinned' }]]);
+  });
+
+  for (const list of ['pinned', 'release']) {
+    test(`ungrouped conversations of a worktree pinned to the ${list} list carry its pin, with no pin of their own`, () => {
+      const pinList = list === 'pinned' ? undefined : list;
+      const roots = [node('first'), node('second')];
+      const wt = group(roots, {
+        id: 'wt', isMain: false, directory: '/wt',
+        worktree: { path: '/wt', projectDirectory: '/repo', branch: 'topic', label: 'topic', pinnedAt: 10, pinList },
+      });
+      const input = args([project([group([]), wt])]);
+      input.sessionRows = true;
+      const index = buildSidebarWorkIndex(input.sections, true);
+      const refs = projectDefaultPins(true, [], index.groupWorks, () => false, (record) => index.bySessionId.get(record.id) ?? { kind: 'session', key: 'missing', projectId: null, rootSessionId: record.id });
+      expect(refs.map((ref) => ref.key)).toEqual(list === 'pinned' ? ['session:first', 'session:second'] : []);
+      const entries = sessionWorks(roots.map((root) => timelineItem(root.session.id, { node: root })));
+      if (list === 'pinned') input.pinnedItems = roots.map((root) => timelineItem(root.session.id, { node: root }));
+      else input.blocks = [{ kind: 'custom', id: 'release', name: 'Release', hideWhenEmpty: true, preview: false, entries }];
+      const rows = buildSessionSidebarRowModel(input).rows;
+      expect(rows.some((row) => row.kind === 'group-header')).toBe(false);
+      const sessions = rows.filter((row) => row.kind === 'session');
+      expect(sessions.length).toBeGreaterThan(0);
+      expect(sessions.every((row) => row.worktreePin?.directory === '/wt' && row.worktreePin.list === list)).toBe(true);
+    });
+  }
+
+  test('ungrouped worktree conversations join the project list by recency, under one limit', () => {
+    const wt = (id: string, sessions: SessionNode[]) => group(sessions, {
+      id, branch: id, isMain: false, directory: `/${id}`, folderScopeKey: `/${id}`,
+      worktree: { path: `/${id}`, projectDirectory: '/repo', branch: id, label: id },
+    });
+    const input = args([project([
+      group([node('main-old'), node('main-new')]),
+      wt('alpha', [node('alpha-new'), node('alpha-old'), node('alpha-filed')]),
+      wt('beta', [node('beta-mid')]),
+    ])]);
+    input.sessionRows = true;
+    input.detailedZoneRows = true;
+    input.foldersMap = { '/alpha': [{ id: 'f', name: 'Reviews', createdAt: 1, sessionIds: ['alpha-filed'] }] };
+    input.sessionOrderIndex = new Map(['alpha-new', 'main-new', 'beta-mid', 'main-old', 'alpha-old'].map((id, rank) => [id, rank]));
+    const listed = () => buildSessionSidebarRowModel(input).rows.flatMap((row) => (
+      row.kind === 'session' ? [row.node.session.id] : row.kind === 'show-control' ? ['more'] : row.kind === 'folder-header' ? [row.folder.name] : []
+    ));
+    expect(listed()).toEqual(['Reviews', 'alpha-filed', 'alpha-new', 'main-new', 'beta-mid', 'main-old', 'alpha-old']);
+    const branches = new Map(buildSessionSidebarRowModel(input).rows.flatMap((row) => (
+      row.kind === 'session' ? [[row.node.session.id, row.secondaryMeta?.branchLabel ?? null] as const] : []
+    )));
+    expect([branches.get('alpha-new'), branches.get('beta-mid'), branches.get('main-new')]).toEqual(['alpha', 'beta', null]);
+    input.sessionBatchSize = 3;
+    expect(listed()).toEqual(['Reviews', 'alpha-filed', 'alpha-new', 'main-new', 'beta-mid', 'more']);
+  });
+
+  test('session display finishes a whole work consistently in expanded, collapsed and time views', () => {
+    const work = group([node('first'), node('second')], {
+      id: 'worktree:/wt', label: 'wt', branch: 'feature/wt', isMain: false, directory: '/wt',
+      worktree: { path: '/wt', projectDirectory: '/repo', branch: 'feature/wt', label: 'wt' },
+    });
+    for (const node of work.sessions) {
+      node.session = { ...node.session, metadata: { openchamber: { work: { state: 'open' } } } };
+    }
+    for (const layout of ['expanded', 'collapsed', 'time'] as const) {
+      const input = args([project([group([]), work])]);
+      input.sessionRows = true;
+      input.workEntries = sessionWorks(work.sessions.map((node) => timelineItem(node.session.id, { node })));
+      input.movedSessionIds = new Set(['first', 'second']);
+      if (layout === 'collapsed') input.collapsedProjects = new Set(['project-a']);
+      if (layout === 'time') input.timeEntries = [];
+      const model = buildSessionSidebarRowModel(input);
+      expect(selectFinishedWorks(model.selectionWorks, new Set(['first', 'second'])).map((entry) => entry.group.id)).toEqual(['worktree:/wt']);
+      expect(selectFinishedWorks(model.selectionWorks, new Set(['first']))).toEqual([]);
+    }
+  });
+  test('Sessions keeps worktree-local folders in the timeline without duplicate sessions', () => {
+    const wt = group([node('filed')], {
+      id: 'wt', isMain: false, directory: '/wt', folderScopeKey: '/wt',
+      worktree: { path: '/wt', projectDirectory: '/repo', branch: 'topic', label: 'topic' },
+    });
+    const input = args([project([group([]), wt])]);
+    input.sessionRows = true;
+    input.timeEntries = sessionWorks([timelineItem('filed', { groupDirectory: '/wt' })]).map((entry) => ({ ...entry, activity: { kind: 'active', at: 1 } }));
+    input.foldersMap = { '/wt': [{ id: 'f', name: 'Local folder', createdAt: 1, sessionIds: ['filed'] }] };
+    const model = buildSessionSidebarRowModel(input);
+    expect(model.rows.filter((row) => row.kind === 'folder-header').map((row) => row.folder.id)).toEqual(['f']);
+    expect(model.rows.filter((row) => row.kind === 'session').map((row) => row.node.session.id)).toEqual(['filed']);
+    input.collapsedFolders = new Set(['f']);
+    expect(buildSessionSidebarRowModel(input).rows.filter((row) => row.kind === 'session')).toHaveLength(0);
+  });
+  test('Sessions shows conversations even when their worktree was collapsed and gives them conversation actions', () => {
+    const worker = { ...node('worker'), session: session('worker', 'owner') };
+    const wt = group([node('owner', [worker]), node('other')], {
+      id: 'wt', label: 'topic', branch: 'topic', isMain: false,
+      worktree: { path: '/wt', projectDirectory: '/repo', branch: 'topic', label: 'topic' }, directory: '/wt',
+    });
+    const input = args([project([wt])]);
+    input.collapsedGroups = new Set(['project-a:wt']);
+    input.sessionRows = true;
+    const model = buildSessionSidebarRowModel(input);
+    expect(model.rows.filter((row) => row.kind === 'group-header')).toHaveLength(0);
+    const sessions = model.rows.filter((row) => row.kind === 'session');
+    expect(sessions.map((row) => row.node.session.id).sort()).toEqual(['other', 'owner']);
+    expect(sessions.every((row) => row.ownsWork)).toBe(true);
+    input.expandedParents = new Set(['project:active:owner']);
+    const expanded = buildSessionSidebarRowModel(input).rows.filter((row) => row.kind === 'session');
+    expect(expanded.filter((row) => row.node.session.id !== 'other').map((row) => [row.node.session.id, row.depth, row.ownsWork])).toEqual([
+      ['owner', 0, true], ['worker', 1, false],
+    ]);
+    input.showSubagentSessions = false;
+    expect(buildSessionSidebarRowModel(input).rows.some((row) => row.kind === 'session' && row.node.session.id === 'worker')).toBe(false);
+    input.sessionRows = false;
+    expect(buildSessionSidebarRowModel(input).rows.some((row) => row.kind === 'group-header')).toBe(true);
+  });
+  test('Sessions projects an empty worktree folder only through its group entry', () => {
+    const wt = group([], {
+      id: 'wt', isMain: false, directory: '/wt', folderScopeKey: '/wt',
+      worktree: { path: '/wt', projectDirectory: '/repo', branch: 'topic', label: 'topic' },
+    });
+    const input = args([project([group([]), wt])]);
+    input.sessionRows = true;
+    input.timeEntries = [{ kind: 'group', groupKey: 'project-a:wt', projectId: 'project-a', group: wt, activity: { kind: 'unstarted' } }];
+    input.foldersMap = { '/wt': [{ id: 'f', name: 'Local folder', createdAt: 1, sessionIds: [] }] };
+    const model = buildSessionSidebarRowModel(input);
+    expect(model.rows.filter((row) => row.kind === 'folder-header')).toHaveLength(1);
+    expect(new Set(model.rows.map((row) => row.key)).size).toBe(model.rows.length);
+  });
+  test("folding a machine's heading folds everything listed under it and keeps its running sessions in sight", () => {
+    const remote: ProjectSection = { project: { id: 'remote', normalizedPath: '/nodes/a1b2c3d4e5f6/srv/app' }, groups: [group([node('there')])] };
+    const input = args([project([group([node('here')])]), remote]);
+    input.blocks = [
+      { kind: 'computer', nodeId: null, name: 'desk' },
+      { kind: 'projects', excludedProjectIds: new Set(['remote']) },
+      { kind: 'computer', nodeId: 'a1b2c3d4e5f6', name: 'island' },
+      { kind: 'project-group', id: 'island/projects', name: 'Projects', projectIds: ['remote'], hideWhenEmpty: true, preview: false },
+    ];
+    const sessions = () => buildSessionSidebarRowModel(input).rows.flatMap((row) => (row.kind === 'session' ? [[row.node.session.id, row.underMachine === true]] : []));
+    expect(sessions()).toEqual([['here', false], ['there', true]]);
+
+    input.collapsedActivities = new Set(['computer:a1b2c3d4e5f6']);
+    expect(sessions()).toEqual([['here', false]]);
+    const heading = buildSessionSidebarRowModel(input).rows.at(-1);
+    expect(heading?.kind === 'caption' && heading.collapsedNodes?.map((entry) => entry.session.id)).toEqual(['there']);
+  });
+
+  test("a folded machine's heading counts its hidden pinned, work and custom sessions once", () => {
+    const machineId = 'a1b2c3d4e5f6';
+    const shared = node('shared');
+    const remote: ProjectSection = { project: { id: 'remote', normalizedPath: `/nodes/${machineId}/srv/app` }, groups: [group([shared, node('project-only')])] };
+    const input = args([project([group([node('here')])]), remote]);
+    const entry = (item: SessionNode): SessionSidebarWorkEntry => ({
+      kind: 'session',
+      item: { node: item, projectId: remote.project.id, groupDirectory: remote.project.normalizedPath, secondaryMeta: null },
+    });
+    input.pinnedItems = [timelineItem('hub-pinned')];
+    input.blocks = [
+      { kind: 'computer', nodeId: null, name: 'desk' },
+      { kind: 'pinned' },
+      { kind: 'computer', nodeId: machineId, name: 'island' },
+      { kind: 'pinned', machine: { id: `${machineId}/pinned`, nodeId: machineId, name: 'Pinned', entries: [entry(shared)] } },
+      { kind: 'custom', id: `${machineId}/work`, name: 'In work', entries: [entry(node('work-running'))], hideWhenEmpty: true, preview: false },
+      { kind: 'custom', id: `${machineId}/custom`, name: 'Custom', entries: [entry(shared), entry(node('custom-running'))], hideWhenEmpty: true, preview: false },
+      { kind: 'project-group', id: `${machineId}/projects`, name: 'Projects', projectIds: ['remote'], hideWhenEmpty: true, preview: false },
+    ];
+    input.collapsedActivities = new Set([`computer:${machineId}`]);
+    const model = buildSessionSidebarRowModel(input);
+    const collapsedMachine = model.rows.find((row) => row.kind === 'caption' && row.computer?.nodeId === machineId);
+    const ids = collapsedMachine?.kind === 'caption' ? collapsedMachine.collapsedNodes?.map((item) => item.session.id) : undefined;
+    expect(ids).toEqual(['shared', 'project-only', 'work-running', 'custom-running']);
+    expect(new Set(ids).size).toBe(ids?.length);
+    expect(getSessionNodesActivityState(collapsedMachine?.kind === 'caption' ? [...(collapsedMachine.collapsedNodes ?? [])] : [], new Set(['work-running']), new Set())).toBe('active');
+    expect(model.rows.some((row) => row.kind === 'session' && row.underMachine === true)).toBe(false);
+
+    input.collapsedActivities = new Set(['computer:hub']);
+    const hubHeading = buildSessionSidebarRowModel(input).rows.find((row) => row.kind === 'caption' && row.computer?.nodeId === null);
+    expect(hubHeading?.kind === 'caption' && hubHeading.collapsedNodes?.map((entry) => entry.session.id)).toEqual(['here', 'hub-pinned']);
+  });
+
+  test('a folded machine heading key leaves the unsplit sidebar rows unchanged', () => {
+    const input = args([project([group([node('here')])])]);
+    input.pinnedItems = [timelineItem('pinned')];
+    input.workEntries = sessionWorks([timelineItem('work')]);
+    input.collapsedActivities = new Set(['computer:a1b2c3d4e5f6']);
+    const model = buildSessionSidebarRowModel(input);
+    expect(model.rows.some((row) => row.kind === 'caption' && row.computer)).toBe(false);
+    expect(model.rows.flatMap((row) => (row.kind === 'session' ? [row.node.session.id] : []))).toEqual(['pinned', 'work', 'here']);
+  });
+
+  test('two machine headings and the hub heading keep pinned, work and custom activity apart through real block order', () => {
+    const first = 'a1b2c3d4e5f6';
+    const second = 'b2c3d4e5f6a1';
+    const machineProject = (nodeId: string, path: string, groupNode: SessionNode): ProjectSection => ({
+      project: { id: createProjectIdFromPath(`/nodes/${nodeId}${path}`), normalizedPath: `/nodes/${nodeId}${path}` },
+      groups: [group([groupNode], { directory: `/nodes/${nodeId}${path}`, folderScopeKey: `/nodes/${nodeId}${path}` })],
+    });
+    const projectFirst = machineProject(first, '/srv/app', node('first-project'));
+    const projectSecond = machineProject(second, '/srv/app', node('second-project'));
+    const hubVisible = [
+      { kind: 'pinned' as const, claims: false },
+      { kind: 'work' as const, claims: false },
+      {
+        kind: 'custom' as const,
+        section: { kind: 'custom' as const, id: 'hub-focus', name: 'Hub focus', grouping: 'time' as const, filter: { ...EMPTY_SIDEBAR_SECTION_FILTER }, claims: false, hideWhenEmpty: true },
+        preview: false,
+      },
+      { kind: 'projects' as const },
+    ];
+    const machineSidebar = (nodeId: string, name: string, projectId: string): MachineSidebar => ({
+      nodeId,
+      name,
+      hubName: 'desk',
+      projectIds: new Set([projectId]),
+      hiddenSections: [],
+      sections: [
+        { kind: 'builtin', id: 'pinned' },
+        { kind: 'builtin', id: 'work' },
+        { kind: 'custom', id: 'focus', name: 'Focus', grouping: 'time', filter: { ...EMPTY_SIDEBAR_SECTION_FILTER }, claims: false, hideWhenEmpty: true },
+        { kind: 'builtin', id: 'projects' },
+      ],
+    });
+    const computers = [
+      resolveSidebarComputer(machineSidebar(first, 'island', projectFirst.project.id), { work: true, keepWorkInPlace: true, keepPinnedInPlace: true }),
+      resolveSidebarComputer(machineSidebar(second, 'laptop', projectSecond.project.id), { work: true, keepWorkInPlace: true, keepPinnedInPlace: true }),
+    ];
+    const factsOf = (): SidebarWorkFacts => ({
+      kind: 'session', inWorktree: false, projectId: null, folderId: null, pins: [], inWork: false, done: false, running: true, needsAnswer: false,
+      unread: false, failed: false, looksDone: false, hasPr: false, hasIssue: false, hasTrackerItem: false, hasPlan: false, planKnown: false, hasGoal: false, lastActivityAt: 0, texts: [], lead: false, scheduled: false,
+    });
+    const membership = resolveComputersMembership({
+      sections: hubVisible,
+      computers,
+      projectIds: new Set(['project-a', projectFirst.project.id, projectSecond.project.id]),
+      candidates: { pinned: [], work: [], all: [] },
+      isPinned: () => false,
+      computerOf: () => null,
+      factsOf,
+      now: 0,
+    });
+    const entry = (id: string): SessionSidebarWorkEntry => ({ kind: 'session', item: timelineItem(id) });
+    const entriesById = new Map<string, readonly SessionSidebarWorkEntry[]>([
+      ['hub-focus', [entry('hub-custom')]],
+      [`${first}/pinned`, [entry('first-pin')]],
+      [`${first}/work`, [entry('first-work')]],
+      [`${first}/focus`, [entry('first-custom')]],
+      [`${second}/pinned`, [entry('second-pin')]],
+      [`${second}/work`, [entry('second-work')]],
+      [`${second}/focus`, [entry('second-custom')]],
+    ]);
+    const blocks = buildSidebarBlocks({
+      sections: hubVisible,
+      computers,
+      membership,
+      entriesById,
+      pages: [],
+      focusPending: undefined,
+      names: { hub: 'desk', machine: 'unnamed', pinned: 'Pinned', work: 'In work', projects: 'Projects' },
+    });
+    const input = args([project([group([node('hub-project')])]), projectFirst, projectSecond]);
+    input.blocks = blocks;
+    input.pinnedItems = [timelineItem('hub-pin')];
+    input.workEntries = sessionWorks([timelineItem('hub-work')]);
+    input.collapsedActivities = new Set(['computer:hub', `computer:${first}`, `computer:${second}`]);
+    const headings = buildSessionSidebarRowModel(input).rows.filter((row) => row.kind === 'caption' && row.computer);
+    const collapsedIds = (nodeId: string | null) => {
+      const row = headings.find((candidate) => candidate.kind === 'caption' && candidate.computer?.nodeId === nodeId);
+      return row?.kind === 'caption' ? row.collapsedNodes?.map((item) => item.session.id) : undefined;
+    };
+    expect(collapsedIds(null)).toEqual(['hub-project', 'hub-pin', 'hub-work', 'hub-custom']);
+    expect(collapsedIds(first)).toEqual(['first-project', 'first-pin', 'first-work', 'first-custom']);
+    expect(collapsedIds(second)).toEqual(['second-project', 'second-pin', 'second-work', 'second-custom']);
+  });
+
   test('a Chats-only sidebar exposes an archived bucket with restore semantics and distinct row keys', () => {
     const active = node('active-chat');
     const archived = node('archived-chat');
@@ -909,7 +1271,7 @@ describe('buildSessionSidebarRowModel', () => {
         'mixed-compact:root:true', 'mixed-compact:child:false',
         'project:lane-1:false', 'project:lane-2:false',
         'project:root:true', 'project:child:false',
-        'project:wt-1:false', 'project:wt-child:false',
+        'project:wt-1:true', 'project:wt-child:false',
       ]);
     });
 
@@ -1047,6 +1409,34 @@ describe('buildSessionSidebarRowModel', () => {
       expect(listedOf(model.rows)).toEqual([
         'zone:work', 'work:worktree:/wt@0:mixed', 'project:a1@1', 'project:a2@1', 'project:project-a', 'project:root@0',
       ]);
+    });
+
+    test('Done hides only finished roots in In work and Track brings them back', () => {
+      const task = (id: string, state: 'open' | 'done', children: SessionNode[] = []) => ({
+        ...node(id, children), session: { ...session(id), directory: '/wt', metadata: { openchamber: { work: { state } } } },
+      });
+      const work = worktree([task('a', 'done'), task('b', 'done'), task('c', 'open'), task('parent', 'done', [task('review', 'open')])]);
+      const input = args([project([group([]), work])]);
+      input.workEntries = [{ kind: 'group', groupKey: 'project-a:worktree:/wt', projectId: 'project-a', group: work }];
+      const listed = () => buildSessionSidebarRowModel(input).rows.flatMap((row) =>
+        row.kind === 'session' && row.ownsWork ? [row.node.session.id] : []);
+      expect(listed()).toEqual(['c', 'parent', 'a', 'b', 'c', 'parent']);
+      const nodeId = 'a1b2c3d4e5f6';
+      const remote = args([]);
+      const id = `${nodeId}/work`;
+      const entries: SessionSidebarWorkEntry[] = [
+        ...sessionWorks([timelineItem('other')]),
+        { kind: 'group', groupKey: 'remote:wt', projectId: 'remote', group: { ...work, machine: { nodeId, name: 'remote', directory: '/wt' } } },
+      ];
+      remote.blocks = [{ kind: 'custom', id, name: 'In work', entries, hideWhenEmpty: true, preview: false }];
+      for (const size of [1, 2]) {
+        remote.sessionBatchSize = size;
+        const model = buildSessionSidebarRowModel(remote);
+        const all = deriveSessionRowBulkSelectAll(model.selectionEntries, model.selectionDescendantIds, `activity:section:${id}`);
+        expect(all?.ids).toEqual(['other', 'c', 'parent', 'review']);
+      }
+      work.sessions[0] = task('a', 'open');
+      expect(listed()).toEqual(['a', 'c', 'parent', 'a', 'b', 'c', 'parent']);
     });
 
     test('a worktree work kept in its project too keeps every row key unique and shares its collapse', () => {

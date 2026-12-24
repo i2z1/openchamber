@@ -528,13 +528,16 @@ describe('createAutoReviewRuntime', () => {
 
     const file = path.join(dataDir, 'auto-review.json');
     const stored = JSON.parse(await fs.readFile(file, 'utf8'));
+    stored.revision = 1;
     stored.runs.push({ originalSessionID: 'ses_broken', reviewSessionID: 'ses_broken_review', directory: DIRECTORY, status: 'nonsense' });
     await fs.writeFile(file, JSON.stringify(stored));
 
     openCode.state.active = {};
+    const before = Date.now();
     const second = await createRuntime({ dataDir, openCode });
     second.runtime.start();
     expect(await until(() => openCode.state.prompts.length === 2)).toBe(true);
+    expect(second.runtime.snapshot().revision).toBeGreaterThanOrEqual(before);
     expect(openCode.state.prompts[1].text).toHaveLength('Review this.\n\n'.length + 150_000);
     expect(second.runtime.snapshot().runs.find((run) => run.originalSessionID === 'ses_broken')).toMatchObject({
       status: 'failed',
@@ -575,5 +578,60 @@ describe('createAutoReviewRuntime', () => {
       type: 'openchamber:auto-review.updated',
       properties: { originalSessionID: ORIGINAL, directory: DIRECTORY, run: null },
     });
+  });
+
+  it('settles startupLoad without ticking OpenCode before hub connect, and resets retry backoff on connect', async () => {
+    const dataDir = await makeDataDir();
+    const seedOpenCode = createOpenCode();
+    seedOpenCode.state.active = { [ORIGINAL]: { type: 'running' } };
+    const seed = await createRuntime({ dataDir, openCode: seedOpenCode });
+    seed.runtime.start();
+    await seed.runtime.startRun(startInput());
+    seed.runtime.stop();
+    await seed.runtime.flush();
+
+    const openCode = createOpenCode();
+    let connected = false;
+    let statusHandler = () => {};
+    let failActive = true;
+    const baseFetch = openCode.fetchImpl;
+    const fetchImpl = vi.fn(async (url, init) => {
+      if (failActive && String(url).includes('/api/session/active')) {
+        failActive = false;
+        return new Response('unavailable', { status: 503 });
+      }
+      return baseFetch(url, init);
+    });
+
+    const runtime = createAutoReviewRuntime({
+      globalEventHub: {
+        isConnected: () => connected,
+        subscribeEvent: () => () => {},
+        subscribeStatus: (handler) => { statusHandler = handler; return () => {}; },
+      },
+      buildOpenCodeUrl: (fetchPath) => `http://opencode.test${fetchPath}`,
+      getOpenCodeAuthHeaders: () => ({}),
+      dataDir,
+      fetchImpl,
+      quietMs: 0,
+      retryDelayMs: () => 60_000,
+    });
+    runtimes.push(runtime);
+    runtime.start();
+    await runtime.startupLoad;
+    for (let tick = 0; tick < 10; tick += 1) await new Promise((resolve) => setImmediate(resolve));
+
+    // startupLoad settled (so messageQueue deliveryHoldReady is not blocked), yet no OpenCode fetch ran pre-connect.
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    // First connect hits 503 and enters 60s retry backoff.
+    connected = true;
+    statusHandler({ type: 'connect' });
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+    expect(openCode.state.prompts).toHaveLength(0);
+
+    // Second connect clears retry backoff timer and delivers immediately.
+    statusHandler({ type: 'connect' });
+    await vi.waitFor(() => expect(openCode.state.prompts).toHaveLength(1));
   });
 });

@@ -133,22 +133,24 @@ const openchamberSchema = z.object({ openchamber: z.record(z.string(), z.json())
 
 const readLead = (metadata: Metadata | undefined) => parseMetadata(leadSchema, metadata).data?.openchamber.lead ?? null;
 
-const readSessionLead = (session: Session | null | undefined) => (session?.parentID ? null : readLead(session?.metadata));
+const readSessionLead = (session: Pick<Session, 'metadata' | 'parentID'> | null | undefined) => (session?.parentID ? null : readLead(session?.metadata));
 
 export const isLeadSession = (session: Session | null | undefined): boolean => readSessionLead(session) !== null;
 
 export const getLeadMarkAt = (session: Session | null | undefined): number | null => readSessionLead(session)?.at ?? null;
 
-export const getLeadAvatar = (session: Session | null | undefined): LeadAvatar | null => {
+export type SessionLeadAvatar = LeadAvatar & { at: number; directory: string };
+
+export const getLeadAvatar = (session: Session | null | undefined): SessionLeadAvatar | null => {
   const lead = readSessionLead(session);
-  return lead ? resolveLeadAvatar(lead.at, lead.avatar) : null;
+  return lead && session ? { ...resolveLeadAvatar(lead.at, lead.avatar), at: lead.at, directory: session.directory } : null;
 };
 
 export const answeredQuestionKey = ({ id, at }: Pick<LeadQuestion, 'id' | 'at'>): string => `${id}@${at}`;
 
 const sameText = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 
-export const getLeadDigest = (session: Session | null | undefined): LeadDigest | null => {
+export const getLeadDigest = (session: Pick<Session, 'metadata' | 'parentID'> | null | undefined): LeadDigest | null => {
   const lead = readSessionLead(session);
   const digest = lead?.digest;
   if (!digest) return null;

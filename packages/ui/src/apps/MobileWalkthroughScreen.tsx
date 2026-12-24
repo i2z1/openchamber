@@ -38,7 +38,7 @@ export const MobileWalkthroughScreen: React.FC<{
     result: review.entry.result,
     view,
   });
-  const commentOrigin = React.useMemo(() => diffCommentOriginFromTarget(target), [target]);
+  const commentOrigin = React.useMemo(() => diffCommentOriginFromTarget(target, directory), [directory, target]);
   const [optionsOpen, setOptionsOpen] = React.useState(false);
   const [unreviewedOnly, setUnreviewedOnly] = React.useState(false);
   const generatedAt = review.entry.result?.generatedAt ?? null;
@@ -95,6 +95,7 @@ export const MobileWalkthroughScreen: React.FC<{
           <WalkthroughBlocker
             reason={review.blocked.reason}
             model={review.blocked.model}
+            directory={review.blocked.directory}
             requiredChars={review.blocked.requiredChars}
             availableChars={review.blocked.availableChars}
             onRetry={review.retry}
@@ -116,6 +117,7 @@ export const MobileWalkthroughScreen: React.FC<{
             renderSideBySide={false}
             wrapLines
             commentOrigin={commentOrigin}
+            commentDirectory={directory}
             reviewedPaths={walkthroughState.reviewedPaths}
             onToggleFileReviewed={walkthroughState.toggleFileReviewed}
             collapsedStopIds={walkthroughState.collapsedStopIds}

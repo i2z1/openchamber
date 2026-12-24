@@ -1,5 +1,5 @@
 import { type I18nKey, type I18nParams } from '@/lib/i18n';
-import { buildWalkthroughView, mergeRunPatch } from './model';
+import { buildWalkthroughView, mergeRunPatch, walkthroughFileIdentity } from './model';
 import { isWalkthroughLanguage, walkthroughLanguageDirection, type WalkthroughLanguage } from './languages';
 import type { WalkthroughHunk, WalkthroughObservationKind, WalkthroughResult } from './types';
 
@@ -49,7 +49,7 @@ const groupHunksByPatch = (hunks: WalkthroughHunk[]): Array<{ path: string; hunk
   const runs: Array<{ path: string; hunks: WalkthroughHunk[] }> = [];
   for (const hunk of hunks) {
     const last = runs.at(-1)?.hunks.at(-1);
-    if (last && last.path === hunk.path && last.scope === hunk.scope && patchHeader(last.patch) === patchHeader(hunk.patch)) {
+    if (last && walkthroughFileIdentity(last) === walkthroughFileIdentity(hunk) && last.scope === hunk.scope && patchHeader(last.patch) === patchHeader(hunk.patch)) {
       runs.at(-1)?.hunks.push(hunk);
       continue;
     }
@@ -58,11 +58,12 @@ const groupHunksByPatch = (hunks: WalkthroughHunk[]): Array<{ path: string; hunk
   return runs;
 };
 
-const toRuns = (hunks: WalkthroughHunk[], notes: Map<string, string> = new Map()): ExportRun[] => {
+const toRuns = (hunks: WalkthroughHunk[], notes?: ReadonlyMap<string, string>): ExportRun[] => {
   const noted = new Set<string>();
   return groupHunksByPatch(hunks).map((run) => {
-    const note = noted.has(run.path) ? null : notes.get(run.path) ?? null;
-    noted.add(run.path);
+    const identity = walkthroughFileIdentity(run.hunks[0]);
+    const note = noted.has(identity) ? null : notes?.get(identity) ?? null;
+    noted.add(identity);
     return { path: run.path, note, patch: mergeRunPatch(run.hunks) };
   });
 };
@@ -70,7 +71,6 @@ const toRuns = (hunks: WalkthroughHunk[], notes: Map<string, string> = new Map()
 const buildDocument = (result: WalkthroughResult, t: Translate): ExportDocument | null => {
   const view = buildWalkthroughView(result);
   if (!view) return null;
-  const routine = new Map((view.walkthrough.routine ?? []).map((entry) => [entry.path, entry.note]));
   return {
     title: view.walkthrough.title,
     focus: view.walkthrough.focus,
@@ -103,7 +103,7 @@ const buildDocument = (result: WalkthroughResult, t: Translate): ExportDocument 
       }),
     })),
     uncovered: view.uncoveredHunks.length > 0
-      ? { title: t('walkthrough.uncovered.title', { count: view.uncoveredHunks.length }), runs: toRuns(view.uncoveredHunks, routine) }
+      ? { title: t('walkthrough.uncovered.title', { count: view.uncoveredHunks.length }), runs: toRuns(view.uncoveredHunks, view.routineNotes) }
       : null,
     language: isWalkthroughLanguage(result.language) ? result.language : null,
   };

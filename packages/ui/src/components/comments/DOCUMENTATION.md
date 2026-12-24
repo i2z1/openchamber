@@ -19,6 +19,11 @@ to [review](../review/DOCUMENTATION.md).
   so parent selection clearing cannot change the comment's destination.
 - Drafts match their diff origin as well as their path. A pull request's lines
   and the working file's lines can differ at the same path.
+- A Walkthrough can update an old Git-escaped draft label only for an exact
+  commit and a unique mapping in that diff, within the draft's worktree and
+  session. An ambiguous label remains in the composer without a file link.
+  Diff viewers match new drafts by file identity before reanchoring;
+  an escaped legacy label alone cannot identify a literal pathname.
 - A comparison comment reopens in its diff, never the file on disk:
   `useOpenCommentSource` hands commit, branch and change-request origins to the
   git tab (`openCommentLocation`) or the phone's Changes as one
@@ -73,6 +78,15 @@ to [review](../review/DOCUMENTATION.md).
   the text area.
 - A selection whose ends are both off screen still offers Comment, anchored
   at the top of the screen.
+- A rendered-preview selection that starts in the preview and ends at its
+  trailing boundary, as a triple click on the last paragraph does, still
+  offers Comment: the range is clipped to the preview before it is measured
+  or quoted. A selection that starts outside the preview, or takes text or
+  media past it, offers none.
+- `FloatingCommentPill` is the floating field's shell (glass pill, corner close,
+  round submit button). The picture viewer types its labels in it too, so a
+  change to its look shows in both. On touch its close button reaches outward, so
+  a tap on the first letter places the caret and never cancels.
 - The open comment field is placed by its own measured size inside the
   window, so an anchor near an edge keeps the textarea and Attach on screen.
 

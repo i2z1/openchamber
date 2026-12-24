@@ -73,7 +73,7 @@ type SidebarSectionMembership = {
   claimedProjectIds: ReadonlySet<string>;
 };
 
-const takesFromWork = (filter: SidebarSectionFilter): boolean => filter.states.length === 0;
+const takesFromWork = (filter: SidebarSectionFilter): boolean => filter.states.length === 0 && !filter.exclude?.states.length;
 const isChatWork = (ref: SidebarWorkRef): boolean => ref.kind === 'session' && ref.chat === true;
 
 export const isChatListedInPinSections = (
@@ -93,6 +93,7 @@ export const resolveSidebarSectionMembership = ({
   work,
   isPinned,
   all,
+  isEligible = () => true,
   projectIds,
   factsOf,
   now,
@@ -102,6 +103,7 @@ export const resolveSidebarSectionMembership = ({
   work: readonly SidebarWorkRef[];
   isPinned: (ref: SidebarWorkRef) => boolean;
   all: readonly SidebarWorkRef[];
+  isEligible?: (ref: SidebarWorkRef, pins: readonly string[]) => boolean;
   projectIds: ReadonlySet<string>;
   factsOf: (ref: SidebarWorkRef) => SidebarWorkFacts;
   now: number;
@@ -141,7 +143,7 @@ export const resolveSidebarSectionMembership = ({
         }
         const { filter } = definition;
         const refs = hasSidebarSectionConditions(filter)
-          ? all.filter((ref) => (filter.pins.length > 0 || section.focus || !isChatWork(ref)) && matchesSidebarSectionFilter(filter, factsOf(ref), now))
+          ? all.filter((ref) => isEligible(ref, filter.pins) && (filter.pins.length > 0 || section.focus || !isChatWork(ref)) && matchesSidebarSectionFilter(filter, factsOf(ref), now))
           : [];
         custom.set(definition.id, refs);
         if (takesFromWork(filter)) for (const ref of refs) takenFromWork.add(ref.key);

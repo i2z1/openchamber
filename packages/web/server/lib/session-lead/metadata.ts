@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { shownId, storedId } from '../pools/names.js';
 import type { SessionMetadata } from '../openchamber-sessions/session-metadata-store.js';
 import type { SessionMetadata as KnowledgeSessionMetadata } from '../session-knowledge/contracts.js';
 
@@ -26,6 +27,7 @@ const DIGEST_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const optionSchema = z.object({ label: z.string(), effect: z.string().optional().catch(undefined) });
 
 const questionSchema = z.object({
+  directionId: z.string().optional().catch(undefined),
   id: z.string(),
   title: z.string(),
   about: z.string(),
@@ -36,7 +38,17 @@ const questionSchema = z.object({
   at: z.number().finite(),
 });
 
-const trackSchema = z.object({ id: z.string(), title: z.string(), line: z.string(), sessionId: z.string().optional().catch(undefined) });
+const links = {
+  assignmentIds: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
+  reportIds: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
+  goal: z.string().trim().min(1).max(1000).optional(),
+  sessionIds: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
+  poolIds: z.array(z.string().trim().min(1).max(200)).max(64).optional(),
+  results: z.array(z.string().trim().min(1).max(1000)).max(20).optional(),
+};
+const { poolIds: squadIds, ...plainLinks } = links;
+const givenLinks = { ...plainLinks, squadIds };
+export const trackSchema = z.object({ id: z.string(), title: z.string(), line: z.string(), sessionId: z.string().optional().catch(undefined), ...links });
 
 const newsSchema = z.object({ text: z.string(), at: z.number().finite() });
 
@@ -189,6 +201,7 @@ const optionInputSchema = z.union([
   z.object({ label: z.string(), effect: optionalText }),
 ]);
 const questionInputSchema = z.union([closeInputSchema, z.object({
+  directionId: z.string().regex(DIGEST_ID).optional(),
   id: z.string(),
   title: optionalText,
   about: optionalText,
@@ -197,11 +210,13 @@ const questionInputSchema = z.union([closeInputSchema, z.object({
   recommended: optionalText,
   sessionId: optionalText,
 })]);
-const trackInputSchema = z.union([closeInputSchema, z.object({ id: z.string(), title: optionalText, line: optionalText, sessionId: optionalText })]);
+const withStoredLinks = <Track extends { squadIds?: string[] | undefined }>({ squadIds, ...track }: Track) => ({ ...track, poolIds: squadIds?.map(storedId) });
+const finish = closeInputSchema.extend({ ...givenLinks, line: z.string().trim().min(1).max(200).optional() }).transform(withStoredLinks);
+const trackInputSchema = z.union([finish, z.object({ id: z.string(), title: optionalText, line: optionalText, sessionId: optionalText, ...givenLinks }).transform(withStoredLinks)]);
 
 type Close = z.infer<typeof closeInputSchema>;
 export type QuestionChange = Close | Omit<LeadQuestion, 'at'>;
-export type TrackChange = Close | LeadTrack;
+export type TrackChange = z.infer<typeof finish> | LeadTrack;
 
 const invalidId = (id: string) => (DIGEST_ID.test(id) ? null : `"${id.slice(0, 60)}" is not an id: use lowercase letters, digits and hyphens, at most 40`);
 
@@ -239,6 +254,7 @@ const readQuestion = (input: z.infer<typeof questionInputSchema>): Parsed<Questi
   const sessionId = cleanLine(input.sessionId);
   const value: Omit<LeadQuestion, 'at'> = { id: input.id, title, about, question, options: [...options.values()] };
   if (recommended) value.recommended = recommended;
+  if (input.directionId) value.directionId = input.directionId;
   if (sessionId) value.sessionId = sessionId;
   return { value };
 };
@@ -253,6 +269,12 @@ const readTrack = (input: z.infer<typeof trackInputSchema>): Parsed<TrackChange>
   if (long) return { error: long };
   const sessionId = cleanLine(input.sessionId);
   const value: LeadTrack = { id: input.id, title, line };
+  if (input.goal) value.goal = input.goal;
+  if (input.assignmentIds) value.assignmentIds = input.assignmentIds;
+  if (input.reportIds) value.reportIds = input.reportIds;
+  if (input.sessionIds) value.sessionIds = input.sessionIds;
+  if (input.poolIds) value.poolIds = input.poolIds;
+  if (input.results) value.results = input.results;
   if (sessionId) value.sessionId = sessionId;
   return { value };
 };
@@ -313,7 +335,7 @@ export interface AppliedDigest {
 
 const sameCard = (left: Omit<LeadQuestion, 'at'>, right: Omit<LeadQuestion, 'at'>) => (
   left.title === right.title && left.about === right.about && left.question === right.question
-  && left.recommended === right.recommended && left.sessionId === right.sessionId
+  && left.recommended === right.recommended && left.sessionId === right.sessionId && left.directionId === right.directionId
   && left.options.length === right.options.length
   && left.options.every((option, index) => option.label === right.options[index]?.label && option.effect === right.options[index]?.effect)
 );
@@ -366,6 +388,11 @@ export const applyDigestChanges = (lead: Pick<Lead, 'digest' | 'answered' | 'dis
     droppedSuggestions: (changes.suggestions ?? []).filter((item) => refused.has(sameText(item))),
   };
 };
+
+export const digestForLead = (digest: LeadDigest) => ({
+  ...digest,
+  tracks: digest.tracks.map(({ poolIds, ...track }) => (poolIds ? { ...track, squadIds: poolIds.map(shownId) } : track)),
+});
 
 type LeadDigestPatch = { digest: LeadDigest & { needsYou: null; now: null }; answered?: string[] };
 

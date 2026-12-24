@@ -1,4 +1,4 @@
-import { getLocalRuntimeUrlAuthTokenSync, getRuntimeExtraHeadersSync, getRuntimeUrlAuthTokenSync } from '@/lib/runtime-auth';
+import { getLocalRuntimeUrlAuthTokenSync, getRuntimeExtraHeadersSync, getRuntimeUrlAuthTokenSync, readInjectedRuntimeApiBaseUrl } from '@/lib/runtime-auth';
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -35,11 +35,7 @@ const normalizeBaseUrl = (value: string | null | undefined): string => {
   return value.trim().replace(/\/+$/, '');
 };
 
-const readInjectedApiBaseUrl = (): string => {
-  if (typeof window === 'undefined') return '';
-  const injected = (window as typeof window & { __OPENCHAMBER_API_BASE_URL__?: string }).__OPENCHAMBER_API_BASE_URL__;
-  return normalizeBaseUrl(injected);
-};
+const readInjectedApiBaseUrl = (): string => normalizeBaseUrl(readInjectedRuntimeApiBaseUrl());
 
 const readInjectedLocalOrigin = (): string => {
   if (typeof window === 'undefined') return '';
@@ -115,9 +111,13 @@ const withUrlAuth = (
 
   const absolute = ABSOLUTE_URL_PATTERN.test(urlValue);
   const url = absolute ? new URL(urlValue) : new URL(urlValue, 'http://openchamber.local');
-  if (absolute && runtimeOrigins) {
-    const origin = socketNeutralOrigin(url);
-    if (origin === 'null' || !runtimeOrigins().has(origin)) return urlValue;
+  if (absolute) {
+    if (runtimeOrigins) {
+      const origin = socketNeutralOrigin(url);
+      if (origin === 'null' || !runtimeOrigins().has(origin)) return urlValue;
+    }
+  } else if (url.origin !== 'http://openchamber.local' || url.pathname.startsWith('//')) {
+    return urlValue;
   }
   url.searchParams.set('oc_url_token', token);
   if (absolute) return url.toString();
@@ -171,9 +171,11 @@ const toRealtimeProxyUrl = (kind: 'sse' | 'ws', targetUrl: string, config: Runti
 export const createRuntimeUrlResolver = (config: RuntimeUrlConfig = {}): RuntimeUrlResolver & Required<Pick<RuntimeUrlResolver, 'sameOriginCookieWebSocket'>> => {
   const configuredApiBaseUrl = normalizeBaseUrl(config.apiBaseUrl);
   const configuredRealtimeBaseUrl = normalizeBaseUrl(config.realtimeBaseUrl);
+  const hasExplicitApiBaseUrl = config.apiBaseUrl !== undefined;
+  const hasExplicitRealtimeBaseUrl = config.realtimeBaseUrl !== undefined;
 
-  const apiBaseUrl = (): string => configuredApiBaseUrl || readInjectedApiBaseUrl();
-  const realtimeBaseUrl = (): string => configuredRealtimeBaseUrl || apiBaseUrl();
+  const apiBaseUrl = (): string => (hasExplicitApiBaseUrl ? configuredApiBaseUrl : readInjectedApiBaseUrl());
+  const realtimeBaseUrl = (): string => (hasExplicitRealtimeBaseUrl ? configuredRealtimeBaseUrl : apiBaseUrl());
 
   const http = (path: string, query?: RuntimeUrlQuery): string => buildHttpUrl(apiBaseUrl(), path, query);
   const realtime = (path: string, query?: RuntimeUrlQuery): string => buildHttpUrl(realtimeBaseUrl(), path, query);

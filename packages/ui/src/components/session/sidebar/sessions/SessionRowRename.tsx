@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { SessionTimelineRowBody } from './SessionTimelineRowBody';
 import { sessionDetailedRowPaddingLeft, sessionTreeRowPaddingLeft } from './sessionTreeGeometry';
 import type { SessionRefLine } from './useSessionRefLines';
-import { rowPlaceMark } from './rowPlace';
+import { useRowPlaceMark } from './rowPlace';
 import type { RowPlace } from '../types';
 
 type SessionRowRenameProps = {
@@ -23,6 +23,7 @@ type SessionRowRenameProps = {
   tooltipBranchLabel: string | null;
   branchPlace: RowPlace | null;
   machineName: string | null;
+  placeBesideLead: React.ReactNode;
   primaryRef: SessionRefLine | null;
   moreRefCount: number;
   goal: React.ReactNode;
@@ -46,6 +47,7 @@ export function SessionRowRename({
   tooltipBranchLabel,
   branchPlace,
   machineName,
+  placeBesideLead,
   primaryRef,
   moreRefCount,
   goal,
@@ -57,6 +59,7 @@ export function SessionRowRename({
   inputRef,
 }: SessionRowRenameProps): React.ReactNode {
   const { t } = useI18n();
+  const placeMark = useRowPlaceMark(branchPlace, machineName);
   const renameForm = (
     <form
       ref={formRef}
@@ -113,7 +116,7 @@ export function SessionRowRename({
           title={renameForm}
           titleClassName="text-foreground"
           branchLabel={tooltipBranchLabel}
-          placeMark={rowPlaceMark(branchPlace, { space: t('sessions.sidebar.group.space'), machine: machineName ? t('sessions.sidebar.group.machineNamed', { machine: machineName }) : t('sessions.sidebar.group.machine') })}
+          placeMark={placeMark}
           statusDot={null}
           pinnedMarker={null}
           timeSlot={null}
@@ -144,6 +147,7 @@ export function SessionRowRename({
       className="group relative my-0.5 flex items-center gap-1.5 rounded-md py-[5px] pe-2.5"
     >
       <span aria-hidden className="h-3.5 w-3.5 flex-shrink-0" />
+      {placeBesideLead}
       <div className="flex min-w-0 flex-1 flex-col gap-0">
         {renameForm}
       </div>

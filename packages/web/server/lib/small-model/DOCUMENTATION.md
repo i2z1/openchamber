@@ -8,6 +8,12 @@ provider directly and never handles a provider credential.
 
 ## Security boundary
 
+Lead Overview and strategy use strict server-side selections. `configured-only`
+stops after the Small Model setting or OpenCode title model. `explicit-only`
+requires the named provider and model. Both require an enabled text model in
+the catalog and reject an unavailable variant. Neither changes providers on
+failure. Other callers retain normal resolution.
+
 The client sends a prompt. This server forwards it to OpenCode, which owns the
 credentials, the provider dispatch and the token refresh. Routes live under
 `/api/*` and are gated by the ui-auth middleware like every other runtime API.
@@ -119,6 +125,9 @@ Five things are decided here, in order:
    on to another model then; one it does not list yet (a plugin model still
    loading) is kept. Like the settings override, it is a choice the
    user made on purpose, so it may leave the caller's provider.
+   While a session title model is picked in OpenChamber, that agent carries the
+   pick (*Session title model*), so this step reads the model from the user's
+   own config documents (`GET /api/config`) instead.
 4. The small model of the caller's provider (`preferredProviderID`: the
    session's, or the composer's for commit messages, PR descriptions, spoken
    summaries, the diff walkthrough and extensions) —
@@ -163,6 +172,40 @@ requests at OpenAI for 30 days, while the flash models are open models with
 larger allowances and no retention. A session on DeepSeek V4.1 Flash had its
 goal checks sent to GPT 6 Luna; it now stays on its own model, and a session
 on a large model gets the provider's flash before its luna.
+
+## Session title model
+
+`titleModelOverride` and `titleModelVariant` (Settings → Sessions, read by
+`title-model.ts`) name the model for session titles alone. It reaches the two
+places titles come from:
+
+- New sessions: `../opencode/managed-config-file.ts` writes it as
+  `agents.title.model` into the managed config, and OpenCode applies it without
+  a restart. A project's own `agents.title.model` still wins there.
+- Rename with AI: the UI sends `purpose: 'session-title'` to
+  `POST /api/small-model/generate`, and the route turns it into an explicit
+  request model, ahead of the Small Model override. `GET /api/small-model`
+  answers `titlesAvailable` for the rename control.
+
+Unset, neither place changes: no `agents` key in the managed config, and the
+rename follows *Model resolution*.
+
+### Why the pick goes into the managed config and not the user's config
+
+The user's `opencode.json` is shared with their own OpenCode CLI and TUI, and an
+OpenChamber setting must not change those. An OpenCode without the managed
+config (an external one, or one started with the user's own `OPENCODE_CONFIG`)
+keeps its own title model, and the Settings row says so. An agent transform in
+the title plugin would lose to a title model in the user's global config,
+because OpenCode applies config agents after plugins.
+
+### Why the default small model looks past the pick
+
+The default small model is whatever OpenCode's `title` agent carries. Without
+this rule, picking a title model would also move goal checks, recaps and commit
+messages onto it. Only config documents are read: a title model set in a
+`title.md` agent file is not seen while a title model is picked, and the
+resolution goes on to step 4.
 
 ### Why a model reference matches `id` before `modelID`
 
@@ -267,7 +310,10 @@ structured-output retries together. The deadline is a hang guard, not a
 pace-setter: prefill dominates, and issue #5017 measured local-model prefill at
 94-187 tok/s on 4 GB-VRAM hardware (~10.6 ms/token worst observed), so 40 ms/token
 is ~4x headroom that also absorbs the answer decode and one structured-output
-retry. A blown deadline (not caller cancellation) throws `504` with
+retry. Goal's Custom audit passes both its remaining budget and the shared
+abort signal. The SDK fetch keeps that budget on the server-to-OpenCode
+transport; OpenCode and the provider keep their own deadlines.
+A blown generation deadline throws `504` with
 `code: 'generation-timeout'`, naming the model and the budget; the route maps it
 to that message instead of the generic "choose another model" text. The check
 reads the deadline signal, whose reason is always the timeout, because a
@@ -283,7 +329,15 @@ is retried with exponential backoff (0.5, 1,
 2, 4, 8, 16 s, ~31 s in total), with the same model and prompt. The rejection
 precedes provider dispatch, so retries cost no tokens. Cancellation also stops the wait. Other errors are not retried.
 If the model remains unavailable, the route returns 503 with
-`code: 'small-model-unavailable'` and the model-specific reason. Commit and PR
+`code: 'small-model-unavailable'` and the model-specific reason. On an external
+OpenCode whose `/api/experimental/generate/text` still ignores `x-opencode-directory`,
+a custom provider configured only in a project's `opencode.json` fails immediately
+with `ModelNotFoundError` even though it is present in the project's catalog; after
+one short retry (so a transient project reload on the bundled server still recovers)
+`generateSmallModelText` probes the global config catalog once and,
+when the model is absent there, fails fast with a 503 instructing the user to move the
+provider to `~/.config/opencode/opencode.json` or switch to the bundled OpenCode server
+instead of burning ~31 s on retries. Commit and PR
 generation own their error toast and suppress the shared request toast.
 
 ## Structured output

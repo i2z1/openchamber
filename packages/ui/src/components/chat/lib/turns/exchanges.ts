@@ -1,4 +1,5 @@
 import { readPromptOrigin } from '@/lib/opencode/prompt-origin';
+import { isLeadBoundary } from '@/lib/leadConversation';
 import { replyCommandKey, runnableCommands } from '@/lib/opencode/reply-command';
 import { readSessionNotice } from '@/lib/opencode/session-notices';
 import { getLiveFinalMessage, getShownPages, hasUiBlock } from './liveActivity';
@@ -41,7 +42,7 @@ const failed = (turn: TurnRecord): boolean => {
 
 export const turnAnsweredAt = (turn: TurnRecord): number | undefined => {
     const info = turn.assistantMessages.at(-1)?.info;
-    return info?.role === 'assistant' ? info.time.completed : undefined;
+    return info?.role === 'assistant' && info.finish !== 'tool-calls' ? info.time.completed : undefined;
 };
 
 export const planExchanges = (entries: readonly TimelineEntry[], sessionPromptsAreOwn: boolean, startedCommands: ReadonlySet<string> = new Set()): ExchangePlan => {
@@ -71,7 +72,7 @@ export const planExchanges = (entries: readonly TimelineEntry[], sessionPromptsA
         if (fromSession) sessionPrompts.add(turn.turnId);
         const byUser = (info.role === 'user' && !fromSession) || info.role === 'compaction' || isUserReply(turn);
         if (byUser) openers.add(turn.turnId);
-        if (byUser || index === 0) {
+        if (byUser || isLeadBoundary(info) || index === 0) {
             close(false);
             exchange = [];
         }

@@ -3,6 +3,7 @@ import type { UIStoreSlice } from './types';
 export const createNotificationActions: UIStoreSlice<
   | 'setNativeNotificationsEnabled'
   | 'setNotificationMode'
+  | 'setSuppressMobilePushWhileDesktopActive'
   | 'setNotifyOnSubtasks'
   | 'setDockBadgeEnabled'
   | 'setNotifyOnCompletion'
@@ -10,6 +11,7 @@ export const createNotificationActions: UIStoreSlice<
   | 'setNotifyOnWaitingOnYou'
   | 'setNotifyOnPullRequests'
   | 'setNotifyOnError'
+  | 'setNotifyOnSubagentErrors'
   | 'setNotifyOnQuestion'
   | 'setNotificationTemplates'
   | 'setSummarizeLastMessage'
@@ -24,6 +26,8 @@ export const createNotificationActions: UIStoreSlice<
   setNotificationMode: (mode) => {
     set({ notificationMode: mode });
   },
+
+  setSuppressMobilePushWhileDesktopActive: (value) => { set({ suppressMobilePushWhileDesktopActive: value }); },
 
   setNotifyOnSubtasks: (value) => {
     set({ notifyOnSubtasks: value });
@@ -42,6 +46,8 @@ export const createNotificationActions: UIStoreSlice<
   setNotifyOnPullRequests: (value) => { set({ notifyOnPullRequests: value }); },
 
   setNotifyOnError: (value) => { set({ notifyOnError: value }); },
+
+  setNotifyOnSubagentErrors: (value) => { set({ notifyOnSubagentErrors: value }); },
 
   setNotifyOnQuestion: (value) => { set({ notifyOnQuestion: value }); },
 

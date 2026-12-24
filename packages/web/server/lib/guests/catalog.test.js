@@ -3,7 +3,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { GUEST_PROVIDER_LOGO_BYTES_MAX } from '@openchamber/sdk';
-import { guestAssetContentType, hasGuestFrame, inspectGuestPackage, listInstalledGuests, noteGuestPackageChanged, resolveGuestAssetPath, resolveGuestServedFile, toPublicGuest } from './catalog.js';
+import { hasGuestFrame, inspectGuestPackage, listInstalledGuests, noteGuestPackageChanged, toPublicGuest } from './catalog.js';
+import { guestAssetContentType, resolveGuestAssetPath, resolveGuestServedFile } from './package-assets.js';
 import { setCapabilityGrants, writeExtensionPaths } from './persist.js';
 
 const writeBuiltGuest = async (root) => {
@@ -23,6 +24,21 @@ const writeBuiltGuest = async (root) => {
 };
 
 describe('resolveGuestAssetPath', () => {
+  test('a TypeScript sibling never authorizes a missing or external script', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'oc-asset-'));
+    const root = path.join(dir, 'package');
+    try {
+      await fs.mkdir(root);
+      await fs.writeFile(path.join(root, 'main.ts'), '');
+      expect(await resolveGuestServedFile(root, 'main.js')).toBeNull();
+      await fs.writeFile(path.join(dir, 'outside.js'), '');
+      await fs.symlink('../outside.js', path.join(root, 'main.js'));
+      expect(await resolveGuestServedFile(root, 'main.js')).toBeNull();
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test('stays inside the package and rejects escapes', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'oc-guest-'));
     await fs.writeFile(path.join(root, 'index.html'), '<html></html>');

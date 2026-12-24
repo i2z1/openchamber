@@ -7,8 +7,10 @@ export const createDesktopIdleUpdate = ({
   state,
   emitToAllWindows,
   isLocalRuntimeUrl,
+  confirmInstall,
   install,
   locale,
+  hasUnsavedChanges,
 }) => {
   let idleUpdateWindow = null;
   let idleUpdateWindowSuppressClose = false;
@@ -21,7 +23,9 @@ export const createDesktopIdleUpdate = ({
   };
 
   const readIdle = async () => {
+    if (hasUnsavedChanges?.()) return { state: 'busy' };
     const status = await state.serverHandle?.getUpdateIdleStatus?.();
+    if (hasUnsavedChanges?.()) return { state: 'busy' };
     return status?.state === 'idle' && BrowserWindow.getAllWindows().some(windowRuntimeUnverified)
       ? { state: 'unknown' }
       : status;
@@ -79,7 +83,8 @@ export const createDesktopIdleUpdate = ({
       idleUpdateWindow.webContents.on('will-navigate', (event, url) => {
         if (typeof url === 'string' && url.startsWith('data:')) return;
         event.preventDefault();
-        if (typeof url === 'string' && url.startsWith('https://idle-update.invalid/cancel')) void controller.cancel();
+        if (url === 'https://idle-update.invalid/cancel') void controller.cancel();
+        if (url === 'https://idle-update.invalid/now') void controller.installNow().catch(() => {});
       });
       idleUpdateWindow.webContents.on('before-input-event', (event, input) => {
         if (input.type === 'keyDown' && input.key === 'Escape') {
@@ -104,6 +109,7 @@ export const createDesktopIdleUpdate = ({
     openCountdown,
     updateCountdown: paint,
     closeCountdown,
+    confirmInstall,
     install,
   });
   return { ...controller, isClosingCountdown: () => idleUpdateWindowSuppressClose };

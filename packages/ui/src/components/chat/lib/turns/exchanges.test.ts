@@ -2,11 +2,15 @@ import { describe, expect, test } from 'bun:test';
 
 import type { AssistantMessage, Message, Part } from '@/lib/opencode/model';
 import { unwrapBackgroundResult } from '@/lib/opencode/background-result';
-import { keepCommandSubagentReports } from '@/lib/opencode/subagent-run';
+import { projectSubagentHistory } from '@/lib/opencode/subagent-run';
+import { readSessionReportPart } from '@/lib/opencode/session-notices';
+import { leadConversation, leadPublications } from '@/lib/leadConversation';
+import { attachSyntheticContext } from '../attachSyntheticContext';
+import { projectColumnHistory } from '../../column/useColumnHistory';
 import { shellCommandOf } from '../../message/shellCommandOf';
 import { planExchanges } from './exchanges';
 import { projectTurnRecords } from './projectTurnRecords';
-import type { TimelineEntry } from './timelineEntries';
+import { wakeReplierOf, type TimelineEntry } from './timelineEntries';
 import { buildTimelineRows, type TimelineRowsOptions } from './timelineRows';
 import type { ChatMessageEntry } from './types';
 
@@ -42,6 +46,28 @@ const entriesOf = (messages: ChatMessageEntry[]): TimelineEntry[] => {
 const supersededIds = (messages: ChatMessageEntry[]) => [...planExchanges(entriesOf(messages), false).superseded.keys()];
 
 describe('which replies a newer one replaces', () => {
+    test('a published lead answer stands alone between human turns and keeps its own text and actions', () => {
+        const final = answer('final', 'stop', [
+            { type: 'reasoning', id: 'why', sessionID: 's', messageID: 'final', time: { start: 1 }, text: 'private' },
+            text('final', 'Released'),
+        ]);
+        const pending = answer('pending');
+        if (pending.info.role === 'assistant') delete pending.info.time.completed;
+        const records = [
+            user('first'), answer('direct'), report('r1'), answer('hidden'), report('r2'), answer('step', 'tool-calls'),
+            final, report('r3'), answer('cancelled', 'error'), pending, user('next'), answer('reply'),
+        ];
+        const published = leadPublications({ openchamber: { leadPublished: { final: true, step: true, cancelled: true, pending: true } } });
+        const project = (ids?: typeof published) => attachSyntheticContext(leadConversation(records, ids).messages);
+        expect(project().map(({ info }) => info.id)).toEqual(['first', 'direct', 'next', 'reply']);
+        const messages = project(published);
+        const { turns } = projectTurnRecords(messages);
+        expect(turns.map((turn) => turn.assistantMessageIds)).toEqual([['direct'], ['final'], ['reply']]);
+        expect(turns[1].assistantMessages[0].parts).toEqual([text('final', 'Released')]);
+        expect(wakeReplierOf(turns[1], false)).toBeUndefined();
+        expect(supersededIds(messages)).toEqual([]);
+        expect(final.parts).toHaveLength(2);
+    });
     test('only the newest finished answer of an exchange stays, the direct answer included', () => {
         expect(supersededIds([user('u'), answer('a1'), report('r1'), answer('a2'), report('r2'), answer('a3')])).toEqual(['u', 'r1']);
     });
@@ -87,6 +113,26 @@ describe('rows of replaced replies', () => {
         }];
     };
     const keys = (messages: ChatMessageEntry[], expanded: string[] = []) => buildTimelineRows(...options(messages, expanded), []).map((row) => row.key);
+
+    test('a follow-up folds with the work around it, its report included, and a later wake opens a turn', () => {
+        const followUp: Part = {
+            type: 'tool', tool: 'subagent', id: 'again', callID: 'again', sessionID: 's', messageID: 'a2',
+            state: { status: 'completed', input: { sessionID: 'child' }, output: '', metadata: { sessionID: 'child', status: 'running' }, time: { start: 1, end: 2 } },
+        };
+        const read = { ...followUp, tool: 'read', id: 'file', callID: 'file', messageID: 'a1' };
+        const history = [user('u'), answer('a1', 'tool-calls', [read]), answer('a2', 'tool-calls', [text('a2', 'Checking'), followUp]),
+            report('during', 'subagent'), answer('a3'), report('after', 'subagent'), answer('a4')];
+        const messages = attachSyntheticContext(projectSubagentHistory(history, () => undefined).messages);
+        const step = messages.find((message) => message.info.id === 'a2');
+        expect(step?.parts.map((part) => readSessionReportPart(part)?.id ?? part.id)).toEqual(['a2-text', 'again', 'during']);
+        expect(keys(messages)).toContain('turn:after');
+        const firstCall: Part = { ...followUp, state: { ...followUp.state, input: {} } };
+        const asFirst = messages.map((message) => message === step
+            ? { ...message, parts: message.parts.map((part) => (part.id === followUp.id ? firstCall : part)) }
+            : message);
+        for (const expanded of [[], ['line:u'], ['line:u', 'u']]) expect(keys(messages, expanded)).toEqual(keys(asFirst, expanded));
+        expect(keys(messages, ['line:u'])).toEqual(['turn:u', 'line:u', 'fold:u', 'step:a3', 'turn:after', 'step:a4']);
+    });
 
     test('a line stands for the reply, below the prompt it answers', () => {
         const messages = [user('u'), answer('a1'), report('r1'), answer('a2'), report('r2'), answer('a3')];
@@ -168,11 +214,17 @@ test('a subagent report that wakes the agent opens its turn, so waiting is not p
     };
     const started = answer('a1', 'stop', [call, text('a1', 'Reviewing')]);
     const wake = report('r', 'subagent');
-    const kept = keepCommandSubagentReports([user('u'), started, idle('i'), wake, answer('a2')], () => undefined);
+    const kept = projectSubagentHistory([user('u'), started, idle('i'), wake, answer('a2')], () => undefined).messages;
     const { turns } = projectTurnRecords(kept);
     expect(turns.map((turn) => turn.turnId)).toEqual(['u', 'r']);
     expect(turns[1].startedAt).toBe(wake.info.time.created);
 
+    const followUp: Part = { ...call, messageID: 'again', id: 'next', callID: 'next', state: { ...call.state, input: { sessionID: 'child' } } };
+    const lead = [user('lead'), started, idle('i'), wake, answer('again', 'tool-calls', [followUp]), report('late', 'subagent')];
+    const chat = projectColumnHistory(lead, leadConversation(lead).messages, new Map());
+    expect(chat.viewportMessages.map(({ info }) => info.id)).toEqual(['lead', 'a1', 'i']);
+    expect(chat.subagentHistory.get('child')).toMatchObject({ reportedAt: wake.info.time.created, output: 'done' });
+
     const onTheWay = [user('u'), answer('a1', 'tool-calls', [call]), report('r', 'subagent'), answer('a2')];
-    expect(projectTurnRecords(keepCommandSubagentReports(onTheWay, () => undefined)).turns).toHaveLength(1);
+    expect(projectTurnRecords(projectSubagentHistory(onTheWay, () => undefined).messages).turns).toHaveLength(1);
 });
