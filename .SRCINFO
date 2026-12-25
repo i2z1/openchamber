@@ -1,0 +1,15 @@
+pkgbase = openchamber-fork
+	pkgdesc = OpenChamber web interface for the OpenCode AI coding agent (i2z1 fork build)
+	pkgver = 2.11.1_fork.20261225.10
+	pkgrel = 1
+	url = https://github.com/i2z1/openchamber
+	arch = x86_64
+	license = MIT
+	depends = nodejs
+	depends = bash
+	conflicts = openchamber
+	options = !debug
+	source = openchamber-fork.tar.gz::https://github.com/i2z1/openchamber/releases/download/fork-builds/openchamber-web-2.11.1-fork.20261225.10-53b9796.tgz
+	sha256sums = 5c9bfc2fd5aba6b12b9fda4c60dc1d332751c90a90826c3f3f4792ef9aec1965
+
+pkgname = openchamber-fork
