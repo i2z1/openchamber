@@ -3,16 +3,17 @@ name: Fork packages (web, arch, android)
 # Fork-only: from `fork`, the branch that carries the fork's delta, build the
 # `@openchamber/web` npm tarball, the Arch package for the pacman repository
 # and the Android debug APK, and put them on this fork's rolling `fork-builds`
-# pre-release (and on the run's artifacts), so a server can install the web
-# bundle with `npm install -g <tarball-url>` and a phone opens the APK link.
+# release, marked as the latest release so an app updater such as Obtainium
+# finds it with its default settings (and on the run's artifacts), so a server
+# can install the web bundle with `npm install -g <tarball-url>` and a phone
+# opens the APK link.
 # `main` mirrors upstream to the newest merged tag, and nothing is built from
 # it. Same build steps as the upstream Canary npm publish (bun install, web
 # build, `bun pm pack` with `workspace:*` rewritten, packed-install check),
 # minus the npm publish, which needs secrets a fork does not have. The version
-# orders above the latest upstream release (patch + 1 with a `fork` prerelease
-# tag), the way Canary orders above Stable, so update checks treat this build
-# as newer than the release it is based on. `fork-checks.yml` runs first; a
-# red check builds nothing.
+# is the upstream release the branch carries plus a `-fork.<date>.<run>`
+# suffix, which pacman orders by date and run number. `fork-checks.yml` runs
+# first; a red check builds nothing.
 
 on:
   push:
@@ -54,8 +55,8 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          NEXT=$(node -p "const [a, b, c] = require('./packages/web/package.json').version.split('.').map(Number); [a, b, c + 1].join('.')")
-          VERSION="${NEXT}-fork.$(date -u +%Y%m%d).${RUN_NUMBER}"
+          BASE=$(node -p "require('./packages/web/package.json').version")
+          VERSION="${BASE}-fork.$(date -u +%Y%m%d).${RUN_NUMBER}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           (cd packages/web && npm pkg set version="$VERSION")
 
@@ -87,16 +88,16 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - name: Publish to the fork-builds pre-release
+      - name: Publish to the fork-builds release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if ! gh release view fork-builds >/dev/null 2>&1; then
-            gh release create fork-builds --prerelease --latest=false \
+            gh release create fork-builds --latest \
               --title "Fork builds" \
-              --notes "Rolling pre-release of this fork's @openchamber/web bundle, one tarball per build of a feature branch. Install on a server with: npm install -g <tarball-url>"
+              --notes "Rolling release of the fork branch's @openchamber/web bundle and Android APK: the newest build of each. Install on a server with: npm install -g <tarball-url>"
           fi
           gh release upload fork-builds bundle/openchamber-web-*.tgz --clobber
           echo "Tarball: $(gh release view fork-builds --json assets --jq '.assets[] | select(.name | startswith("openchamber-web-")) | .browser_download_url' | tail -1)"
@@ -211,8 +212,8 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          NEXT=$(node -p "const [a, b, c] = require('./packages/web/package.json').version.split('.').map(Number); [a, b, c + 1].join('.')")
-          VERSION="${NEXT}-fork.$(date -u +%Y%m%d).${RUN_NUMBER}"
+          BASE=$(node -p "require('./packages/web/package.json').version")
+          VERSION="${BASE}-fork.$(date -u +%Y%m%d).${RUN_NUMBER}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "APK_NAME=openchamber-android-${VERSION}.apk" >> "$GITHUB_ENV"
 
@@ -248,9 +249,9 @@ jobs:
         run: |
           set -euo pipefail
           if ! gh release view fork-builds >/dev/null 2>&1; then
-            gh release create fork-builds --prerelease --latest=false \
+            gh release create fork-builds --latest \
               --title "Fork builds" \
-              --notes "Rolling pre-release of this fork's @openchamber/web bundle and Android APK. Install on a server with: npm install -g <tarball-url>. Install the APK on a phone by opening its download link." 2>/dev/null || true
+              --notes "Rolling release of the fork branch's @openchamber/web bundle and Android APK: the newest build of each. Install on a server with: npm install -g <tarball-url>. Install the APK on a phone by opening its download link." 2>/dev/null || true
           fi
           gh release view fork-builds --json assets --jq '.assets[] | select(.name | startswith("openchamber-android-")) | .name' | xargs -r -n1 gh release delete-asset fork-builds -y
           gh release upload fork-builds "$APK_NAME" --clobber
