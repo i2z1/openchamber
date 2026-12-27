@@ -86,7 +86,8 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=12288
         run: |
           set -uo pipefail
-          bunx knip@5.80.0 --include files,exports,nsExports,types,nsTypes,enumMembers,duplicates 2>&1 \
+          # The gate's own tool since 2.12.1: scripts/dead-code.mjs, knip from the lockfile.
+          bun run dead-code 2>&1 \
             | grep -vE "knip\.json|Remove redundant|Refine|Resolved, downloaded|Saved lockfile|Resolving dependencies|bunx knip|▶ |Configuration hints|^\s*$" \
             | head -40 | sed 's/^/::error::/' || true
 

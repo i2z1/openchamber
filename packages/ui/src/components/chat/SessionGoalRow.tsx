@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/lib/i18n';
 import { Spinner } from '@/components/ui/spinner';
+import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 
 interface SessionGoalRowProps {
   sessionId: string | null;
@@ -22,8 +23,9 @@ export const SessionGoalRow: React.FC<SessionGoalRowProps> = React.memo(({ sessi
   const { goal, enabled } = useSessionGoal(sessionId ?? '', directory);
   const objectiveContent = useGoalObjectiveContent(sessionId ?? '', goal);
   const sessionStatus = useSessionStatus(sessionId ?? '', directory);
+  const archived = useGlobalSessionsStore((state) => Boolean(sessionId && state.entityById.get(sessionId)?.time?.archived !== undefined));
   const [busy, setBusy] = React.useState(false);
-  const evaluating = Boolean(sessionId && enabled && goal?.status === 'active' && (!sessionStatus || sessionStatus.type === 'idle'));
+  const evaluating = Boolean(sessionId && !archived && enabled && goal?.status === 'active' && (!sessionStatus || sessionStatus.type === 'idle'));
   const waitingForSubagents = useGlobalSessionStatusStore((state) => evaluating && hasActiveSubagent(sessionId ?? '', state.activeSessionIds));
 
   const handleToggleStatus = React.useCallback(async (nextStatus: 'active' | 'paused') => {
@@ -65,7 +67,7 @@ export const SessionGoalRow: React.FC<SessionGoalRowProps> = React.memo(({ sessi
       aria-label={t('chat.goal.row.aria')}
     >
       <Icon name="target" className="size-3.5 flex-shrink-0" style={{ color: sessionGoalStatusColor[goal.status] }} aria-hidden="true" />
-      <span dir="auto" className={`${paused || evaluating ? 'min-w-6' : 'min-w-0'} flex-1 truncate oc-ui-start-align text-sm text-foreground`} title={objectiveContent ?? undefined}>
+      <span dir="auto" className={`${paused || evaluating ? 'min-w-6' : 'min-w-0'} flex-1 truncate oc-ui-start-align typography-meta text-foreground`} title={objectiveContent ?? undefined}>
         {objectiveContent || t('chat.goal.dialog.titleManage')}
       </span>
       {evaluating ? (
@@ -98,7 +100,7 @@ export const SessionGoalRow: React.FC<SessionGoalRowProps> = React.memo(({ sessi
                 onClick={() => void handleToggleStatus(pauseResume.next)}
                 onMouseDown={(event) => event.preventDefault()}
                 disabled={busy}
-                className="shrink-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
+                className="typography-meta shrink-0"
               >
                 <Icon name={pauseResume.icon} className="size-3" aria-hidden="true" />
                 {t(pauseResume.labelKey)}

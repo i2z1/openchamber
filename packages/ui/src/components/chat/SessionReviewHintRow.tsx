@@ -24,7 +24,7 @@ export const SessionReviewHintRow: React.FC<SessionReviewHintRowProps> = React.m
   const requestWalkthroughTarget = useWalkthroughStore((state) => state.requestTarget);
   const isIdle = !status || status.type === 'idle';
 
-  if (!sessionId || !directory || !reviewOfferEnabled || !isIdle || !isReviewSuggested(session, sessionDoneHintEnabled)) return null;
+  if (!sessionId || !directory || !reviewOfferEnabled || !isIdle || session?.time?.archived || !isReviewSuggested(session, sessionDoneHintEnabled)) return null;
 
   const handleWalkthrough = () => {
     requestWalkthroughTarget(directory, { source: { kind: 'working-tree', scope: 'all' } });
@@ -34,7 +34,7 @@ export const SessionReviewHintRow: React.FC<SessionReviewHintRowProps> = React.m
   return (
     <div className="flex oc-composer-row items-center gap-2 border-b border-edge ps-3 pe-1.5">
       <Icon name="file-edit" className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t('chat.work.reviewHint.text')}</span>
+      <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">{t('chat.work.reviewHint.text')}</span>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -43,7 +43,7 @@ export const SessionReviewHintRow: React.FC<SessionReviewHintRowProps> = React.m
             size="sm"
             onClick={onAIReview}
             onMouseDown={(event) => event.preventDefault()}
-            className="shrink-0 text-foreground/80 hover:bg-transparent hover:text-foreground"
+            className="typography-meta shrink-0"
           >
             {t('chat.work.reviewHint.aiReview')}
           </Button>
@@ -58,7 +58,7 @@ export const SessionReviewHintRow: React.FC<SessionReviewHintRowProps> = React.m
             size="sm"
             onClick={handleWalkthrough}
             onMouseDown={(event) => event.preventDefault()}
-            className="shrink-0 text-foreground/80 hover:bg-transparent hover:text-foreground"
+            className="typography-meta shrink-0"
           >
             {t('walkthrough.action.open')}
           </Button>
